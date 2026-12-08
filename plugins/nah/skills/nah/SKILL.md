@@ -12,8 +12,8 @@ developer. Full rules with the verbatim gates: `${CLAUDE_PLUGIN_ROOT}/skills/nah
 ## Plugin paths and names
 
 This skill ships in the `nah` plugin (NAH, Not Another Harness). Claude Code namespaces plugin agents as `<plugin>:<agent>`, so the
-eight subagents are dispatched as `nah:nah-developer`, `nah:nah-contrarian`, `nah:nah-oracle`,
-`nah:nah-diff-summarizer`, `nah:nah-repo-scout`, `nah:nah-test-runner`, `nah:nah-integrator` and `nah:nah-documenter`. Bundled files, as absolute paths:
+nine subagents are dispatched as `nah:nah-developer`, `nah:nah-contrarian`, `nah:nah-oracle`,
+`nah:nah-diff-summarizer`, `nah:nah-repo-scout`, `nah:nah-test-runner`, `nah:nah-integrator`, `nah:nah-documenter` and `nah:nah-judge`. Bundled files, as absolute paths:
 
 - Skill dir: `${CLAUDE_PLUGIN_ROOT}/skills/nah` (`PROTOCOL.md`, `roles/`, `scripts/`). Relative `scripts/…` and `roles/…` paths in
   PROTOCOL.md mean this directory.
@@ -31,6 +31,7 @@ eight subagents are dispatched as `nah:nah-developer`, `nah:nah-contrarian`, `na
 | developer on another machine (optional, Herdr) | `${CLAUDE_PLUGIN_ROOT}/skills/nah/scripts/remote-dev.sh doctor\|start\|status\|wait\|report\|fetch\|close` (a Claude, Codex or pi session in a Herdr worktree on a saved Herdr machine, for more memory or more parallel developers; PROTOCOL "Developers on other machines") | `--kind`, `--model` |
 | code-reviewer | `${CLAUDE_PLUGIN_ROOT}/skills/nah/scripts/codex-role.sh code-reviewer` (GPT through the Codex CLI. Inside Herdr: a real Codex session in its own background tab, named `nah-code-reviewer` and kept, so a re-review or a question goes to the same session with its memory, and the user can talk to it; outside Herdr: one headless run. Falls back to `pi-role.sh` when codex is missing, not signed in or leaves no report) | Codex CLI default, or `--model`; the pi back-up: `roles/models.env` |
 | contrarian, oracle | Agents `nah:nah-contrarian`, `nah:nah-oracle` | plugin `agents/*.md` |
+| judge | Agent `nah:nah-judge`, with the project's `.nah/judge.md` when it lists extra decision sources (answers the architect's questions to the user from recorded decisions; PROTOCOL "Questions to the user") | plugin `agents/nah-judge.md` → `model:` |
 | diff-summarizer, repo-scout, test-runner | Agents `nah:nah-diff-summarizer`, `nah:nah-repo-scout`, `nah:nah-test-runner` | plugin `agents/*.md` |
 | integrator (optional) | Agent `nah:nah-integrator`, with the project's `.nah/integrator.md` and `scripts/integrator.sh` (merges a reviewed stack, runs the one check per platform, lands or stops; PROTOCOL "Gates and merges") | plugin `agents/nah-integrator.md` → `model:` |
 | documenter (optional) | Agent `nah:nah-documenter`, with the project's `.nah/docs.md` (after a landed stack: the docs it made wrong or silent and the developer ledger, each sentence tied to a `file:line` at the landed tip; PROTOCOL "Docs after a landing") | plugin `agents/nah-documenter.md` → `model:` |
@@ -122,6 +123,7 @@ or `tk add-note`. If a confirmed objection is overridden, say so explicitly to t
   reviews to the change); a small fix at merge time may be made by `nah:nah-integrator`, only as you wrote it in its
   dispatch; `nah:nah-documenter` edits docs only. One ticket per dispatch; one writer per cwd at a time.
 - A mandatory challenge trigger is a rule, not a judgement call.
+- Every question for the user goes to `nah:nah-judge` first; only its ASK-USER verdicts reach the user (PROTOCOL "Questions to the user").
 - Pre-existing worktree and index changes are human-owned: ask the user instead of stashing, restoring, resetting,
   cleaning or force-checking-out.
 - One full gate at a time; merges in a detached worktree; `docs/LANES.md` when sessions share a repo, split by lane
