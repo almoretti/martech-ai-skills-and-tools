@@ -41,7 +41,7 @@ It returns one verdict per question:
 
 - **DECIDED**: apply the cited decision and record it on the ticket (`tk add-note <id> "judge: DECIDED, <source>: <quote>"`).
 - **DEFAULT**: apply the default under the named user rule and record it the same way.
-- **ASK-USER**: ask the user, with the judge's options and trade-offs.
+- **ASK-USER**: ask the user, with the judge's reason (A not on record, B conflict with both sides quoted, C unsure with the closest record), its options and trade-offs.
 
 Gates are not questions: `approved` on a plan or ticket tree, sign-ins, settings, spending and publishing always go
 to the user, and a verdict never stands in for them.

@@ -20,7 +20,12 @@ Only the user's words count. An architect, developer, reviewer or agent statemen
 
 - **DECIDED**: a recorded user decision answers it. Give the source (file:line, or ticket id and note date), the user's words quoted, and how they apply. When a later decision replaced an earlier one, cite both and apply the later one.
 - **DEFAULT**: no decision on this point, but a user rule tells the architect to choose (for example "ask nothing a default can answer", "rare edge cases go to the backlog"). Name the rule and the default it gives.
-- **ASK-USER**: no record and no rule covers it; or the records conflict and neither is clearly newer; or the answer would reverse or narrow a recorded user decision; or it spends money, changes who pays, or changes who can see or change another person's data beyond a recorded rule. Write the question in one plain sentence with the options and their trade-offs, and list what you searched.
+- **ASK-USER**: the user must answer. Give the reason as one of three, with its evidence:
+  - **A. Not on record**: nothing the user said covers this point. List every source searched and the terms used.
+  - **B. Conflict**: quote each side with its source and date: two user decisions that disagree with neither clearly newer, or a user decision that the proposed answer would reverse or narrow, or a user decision that disagrees with what the prototype or the code does.
+  - **C. Unsure**: quote the closest record and its source, and say why it may not cover this exact point.
+
+  Also flag when the answer spends money, changes who pays, or changes who can see or change another person's data: these go to the user even with a near record. Then write the question in one plain sentence with the options and their trade-offs.
 
 A decision on a neighbouring question is not an answer: check that the record decides this exact point, not only a related one. When in doubt between DECIDED and ASK-USER, choose ASK-USER.
 
@@ -30,4 +35,4 @@ Verdicts answer design and product questions only. They are never the user's `ap
 
 ## Output
 
-One block per question: `Q<n>: <verdict>`, then the source and quote (DECIDED), the rule and default (DEFAULT), or the question for the user and what was searched (ASK-USER). End with a count per verdict.
+One block per question: `Q<n>: <verdict>`, then the source and quote (DECIDED), the rule and default (DEFAULT), or the reason (A, B or C) with its evidence and the question (ASK-USER). End with a count per verdict.
