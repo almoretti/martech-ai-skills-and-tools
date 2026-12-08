@@ -33,15 +33,27 @@ Adapted from The Last Harness architect prompt (v0.33.0), keeping the gates verb
 5. Restate the current agreement.
 6. Ask for approval. Proceed only after the user says `approved` or `approve`.
 
-## Questions to the user
+## Questions to the user, rulings and corrections
 
-Before a question reaches the user (chat, approval board or question dialog), dispatch `nah:nah-judge` with the
-questions, batched per design pass or review, plus the decision sources the project keeps (or its `.nah/judge.md`).
-It returns one verdict per question:
+The user's answers to real choices are **rulings**: binding like ADRs, final until the user rules again.
 
-- **DECIDED**: apply the cited decision and record it on the ticket (`tk add-note <id> "judge: DECIDED, <source>: <quote>"`).
-- **DEFAULT**: apply the default under the named user rule and record it the same way.
-- **ASK-USER**: ask the user, with the judge's reason (A not on record, B conflict with both sides quoted, C unsure with the closest record), its options and trade-offs.
+- **Register.** One file per ruling, `R-NNNN-<slug>.md` (id, date, status in-force or superseded, supersedes, case,
+  reason, applies_to; then Question, Ruling in the user's words, Means). Default place `.nah/rulings/`; a project whose
+  repository is public keeps it in its private tracker and names the place in the judge's dispatch. The architect
+  writes a ruling file only from the user's own words.
+- **Questions.** Before a question reaches the user, dispatch `nah:nah-judge` (mode questions) with the questions,
+  batched per design pass or review. DECIDED and DEFAULT verdicts are applied and recorded on the ticket
+  (`tk add-note <id> "judge: <verdict>, <source>: <quote>"`). ASK-USER verdicts become **cases** on one page the user
+  keeps open for them (the docket: the approval board's page or a dedicated one), each with the reason (A not on
+  record, B conflict with both sides quoted, C unsure with the closest record), the evidence, the options, the
+  architect's suggestion and what waits on it. The user's reply there or in chat becomes a ruling.
+- **Follow.** Before a ticket tree is approved or dispatched, and before each developer dispatch, run the judge in mode
+  compliance over the design, the tickets or the brief; blockers are fixed first. The developer's brief names the
+  rulings that apply. The final review gets the same list.
+- **Correct.** After each new ruling, run the judge in mode sweep; apply every correction it lists (notes on tickets,
+  fixes to design passes and plans) and log each one on the docket's corrections list: what was wrong, how it was
+  found, what was fixed. A record of the architect's that claimed a user decision without a user source is withdrawn
+  the same way.
 
 Gates are not questions: `approved` on a plan or ticket tree, sign-ins, settings, spending and publishing always go
 to the user, and a verdict never stands in for them.
