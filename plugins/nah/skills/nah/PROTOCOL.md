@@ -244,6 +244,9 @@ fewer rounds: a comment received once is never received twice.
 
 When the user asks only for a review: skip orientation and planning, run the reviewer with a self-contained brief plus the diff scope, and present a digested summary with your own take.
 
+A pull request from someone outside the team follows `OUTSIDE-PRS.md` (scan before running anything), plus the
+project's `.nah/outside-prs.md` when it has one.
+
 ## Cleanup
 
 1. Start only after final review and any review-driven fixes are finished.

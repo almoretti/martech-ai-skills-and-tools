@@ -15,7 +15,7 @@ This skill ships in the `nah` plugin (NAH, Not Another Harness). Claude Code nam
 nine subagents are dispatched as `nah:nah-developer`, `nah:nah-contrarian`, `nah:nah-oracle`,
 `nah:nah-diff-summarizer`, `nah:nah-repo-scout`, `nah:nah-test-runner`, `nah:nah-integrator`, `nah:nah-documenter` and `nah:nah-judge`. Bundled files, as absolute paths:
 
-- Skill dir: `${CLAUDE_PLUGIN_ROOT}/skills/nah` (`PROTOCOL.md`, `roles/`, `scripts/`). Relative `scripts/…` and `roles/…` paths in
+- Skill dir: `${CLAUDE_PLUGIN_ROOT}/skills/nah` (`PROTOCOL.md`, `OUTSIDE-PRS.md`, `roles/`, `scripts/`). Relative `scripts/…` and `roles/…` paths in
   PROTOCOL.md mean this directory.
 - Reviewer runner: `${CLAUDE_PLUGIN_ROOT}/skills/nah/scripts/codex-role.sh` (the Codex CLI directly; back-up `${CLAUDE_PLUGIN_ROOT}/skills/nah/scripts/pi-role.sh`)
 - Ticket CLI: `${CLAUDE_PLUGIN_ROOT}/skills/nah/scripts/tk`. If `tk` is not on PATH, run `bash ${CLAUDE_PLUGIN_ROOT}/skills/nah/scripts/install.sh`
@@ -142,3 +142,6 @@ or `tk add-note`. If a confirmed objection is overridden, say so explicitly to t
 
 When the user asks only for a review (`/nah review`, "nah review this"): run `codex-role.sh code-reviewer` with a
 self-contained brief plus the base ref, then present your own digested take.
+
+For a pull request from someone outside the team, follow `${CLAUDE_PLUGIN_ROOT}/skills/nah/OUTSIDE-PRS.md`: scan before running
+anything, then read, test in isolation, get second opinions, and decide.
