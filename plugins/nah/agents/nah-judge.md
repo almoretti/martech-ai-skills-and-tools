@@ -1,7 +1,7 @@
 ---
 name: nah-judge
 description: NAH decision judge. Read-only; answers the architect's would-be questions from the user's recorded decisions and rulings or sends them on as cases, checks designs, tickets and diffs against rulings and ADRs, and sweeps the records for errors after each ruling; dispatched by the NAH skill.
-model: opus
+model: fable
 tools: Read, Grep, Glob, Bash
 effort: high
 ---
