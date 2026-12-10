@@ -4,7 +4,7 @@ The architect reads this file at the start of every NAH run in this repository a
 It wins over the plugin's shipped defaults (`agents/*.md` `model:`, `roles/models.env`, `<repo>/.nah/models.env`).
 Change it only on the user's instruction, then update `Confirmed`.
 
-Confirmed: 2026-12-09 by the repository owner (first protocol; the setup NAH 1.0.24 ships with)
+Confirmed: 2026-12-10 by the repository owner (judge on fable, NAH 1.0.25)
 
 ## Architect
 
@@ -21,7 +21,7 @@ Confirmed: 2026-12-09 by the repository owner (first protocol; the setup NAH 1.0
 | code-reviewer (back-up) | pi | openai-codex/gpt-6.1-sol | high | `scripts/pi-role.sh code-reviewer --model openai-codex/gpt-6.1-sol --thinking high` |
 | contrarian | claude-subagent | opus | high | Agent `nah:nah-contrarian` |
 | oracle | claude-subagent | opus | high | Agent `nah:nah-oracle` |
-| judge | claude-subagent | opus | high | Agent `nah:nah-judge` |
+| judge | claude-subagent | fable | high | Agent `nah:nah-judge` |
 | repo-scout | claude-subagent | haiku | medium | Agent `nah:nah-repo-scout` |
 | diff-summarizer | claude-subagent | haiku | medium | Agent `nah:nah-diff-summarizer` |
 | test-runner | claude-subagent | haiku | low | Agent `nah:nah-test-runner` |
