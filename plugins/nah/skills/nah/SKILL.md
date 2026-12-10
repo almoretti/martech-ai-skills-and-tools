@@ -1,6 +1,6 @@
 ---
 name: nah
-description: Ticket-driven build loop with cross-model review. Use when the user says "/nah", "ticket this", "tk tickets", wants an architect/developer/reviewer split, asks for a second-model code review, or asks what in their tickets is waiting on them to approve or unblock. Breaks approved work into `tk` tickets, dispatches one ticket at a time to a developer subagent, gates twice on the exact word `approved` (or `approve`), then a lean pass and a GPT review via `pi` before cleanup.
+description: Ticket-driven build loop with cross-model review. Use when the user says "/nah", "ticket this", "tk tickets", wants an architect/developer/reviewer split, asks for a second-model code review, or asks what in their tickets is waiting on them to approve or unblock. Breaks approved work into `tk` tickets, dispatches one ticket at a time to a developer subagent, gates twice on the exact word `approved` (or `approve`), then a lean pass and a review by a model from another vendor (Codex, pi or any CLI named in the repo's `.nah/protocol.md`) before cleanup.
 ---
 
 # nah — architect protocol
@@ -17,11 +17,11 @@ nine subagents are dispatched as `nah:nah-developer`, `nah:nah-contrarian`, `nah
 
 - Skill dir: `${CLAUDE_PLUGIN_ROOT}/skills/nah` (`PROTOCOL.md`, `OUTSIDE-PRS.md`, `roles/`, `scripts/`). Relative `scripts/…` and `roles/…` paths in
   PROTOCOL.md mean this directory.
-- Reviewer runner: `${CLAUDE_PLUGIN_ROOT}/skills/nah/scripts/codex-role.sh` (the Codex CLI directly; back-up `${CLAUDE_PLUGIN_ROOT}/skills/nah/scripts/pi-role.sh`)
+- Reviewer runner: the one `.nah/protocol.md` names; shipped default `${CLAUDE_PLUGIN_ROOT}/skills/nah/scripts/codex-role.sh` (the Codex CLI; back-up `${CLAUDE_PLUGIN_ROOT}/skills/nah/scripts/pi-role.sh`)
 - Ticket CLI: `${CLAUDE_PLUGIN_ROOT}/skills/nah/scripts/tk`. If `tk` is not on PATH, run `bash ${CLAUDE_PLUGIN_ROOT}/skills/nah/scripts/install.sh`
-  once (links `tk` and a pinned `lavish-axi` into `~/.local/bin`, checks `jq`, `codex`, `pi` and ponytail) before the first
+  once (links `tk` and a pinned `lavish-axi` into `~/.local/bin`, checks `jq`, ponytail and the agent CLIs it finds) before the first
   dispatch, and when `lavish-axi` is not on PATH; subagents call `tk` by name. ponytail installs with this plugin as a
-  dependency. If auto mode ever blocks `lavish-axi`, the user can add `Bash(lavish-axi:*)` to `permissions.allow`.
+  dependency in Claude Code; `lavish-axi` and ponytail are optional elsewhere (APPROVAL.md and PROTOCOL "Lean pass" say what runs without them). If auto mode ever blocks `lavish-axi`, the user can add `Bash(lavish-axi:*)` to `permissions.allow`.
 
 ## Roles and where they run
 
@@ -75,8 +75,8 @@ ${CLAUDE_PLUGIN_ROOT}/skills/nah/scripts/codex-role.sh code-reviewer "Final revi
    `ponytail-review` on the ticket's diff and returns the report: first what could be deleted whole, then lines. Its
    must-fix and should-fix items go to the developer with your own corrections, and a correction carries only what
    is broken (PROTOCOL "Lean pass").
-6. **Final review**: run `codex-role.sh code-reviewer` against the full diff and the closed ticket ids. Send the re-review of the fixes to the
-   same session (a second call with the same role), and end the session with `codex-role.sh code-reviewer --close` when
+6. **Final review**: run the code-reviewer runner named in `.nah/protocol.md` (default `codex-role.sh code-reviewer`) against the full diff and the closed ticket ids. Send the re-review of the fixes to the
+   same session (a second call with the same role), and, with Codex, end the session with `codex-role.sh code-reviewer --close` when
    the review is settled. Weigh the
    findings yourself, push back on weak ones, dispatch fixes to `nah:nah-developer`, re-review when the fix is material.
 6b. **Merge**: in the detached merge worktree, yourself or, when the project has `.nah/integrator.md`, through
@@ -103,7 +103,7 @@ source). Steps and rules: `${CLAUDE_PLUGIN_ROOT}/skills/nah/APPROVAL.md`.
 
 ## Mandatory challenge triggers
 
-The architect wrote the plan and defends its own framing; the developer shares its blind spots; the GPT reviewer
+The architect wrote the plan and defends its own framing; the developer shares its blind spots; the cross-vendor reviewer
 sees diffs, never decisions. The contrarian and the oracle are read-only and cost minutes, so on these triggers run
 them without asking, in parallel with other read-only work, and digest their output into your own recommendation.
 
@@ -140,7 +140,7 @@ or `tk add-note`. If a confirmed objection is overridden, say so explicitly to t
 
 ## Review-only mode
 
-When the user asks only for a review (`/nah review`, "nah review this"): run `codex-role.sh code-reviewer` with a
+When the user asks only for a review (`/nah review`, "nah review this"): run the code-reviewer runner named in `.nah/protocol.md` with a
 self-contained brief plus the base ref, then present your own digested take.
 
 For a pull request from someone outside the team, follow `${CLAUDE_PLUGIN_ROOT}/skills/nah/OUTSIDE-PRS.md`: scan before running

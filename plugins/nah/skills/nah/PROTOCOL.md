@@ -133,7 +133,7 @@ For each ready ticket:
 5. Send focused corrections back as a new dispatch when a criterion is missing.
 5b. Run the lean pass on the diff (below), lean your own corrections the same way (what is broken, nothing else), then send both in one dispatch.
 6. `tk close <id>` when the ticket's intent is met, and not while its notes hold a fact of a ledger kind that is in neither the ledger nor a new ticket. Record decisions with `tk add-note`.
-7. `codex-role.sh code-reviewer` as a checkpoint for high-risk tickets.
+7. the code-reviewer runner named in `.nah/protocol.md` as a checkpoint for high-risk tickets.
 
 One `nah:nah-developer` dispatch per cwd at a time; read-only roles run in parallel.
 
@@ -162,6 +162,8 @@ read-only agent (`general-purpose`; the architect wrote the brief and would revi
 verbatim. It asks first what could be deleted whole with every acceptance criterion still met (a file, an option, a
 state, a setting), then what to cut, what breaks under load and what has no failing test; its must-fix and
 should-fix items go to the developer, taste is dropped. The cross-model review then reviews the lean version.
+Without the `ponytail-review` skill (another host, or ponytail not installed), the agent asks the same questions
+itself, in that order, and returns the same must-fix / should-fix list.
 
 ## Scope
 
@@ -174,7 +176,7 @@ Check `git diff --stat` against the base at every hand-back and before packaging
 - **Size the gate and the reviews to the change** (decision 2026-10-22). When CI runs the full suite before anything
   deploys, CI is the full gate. A **small fix** (one area, roughly under 50 lines, touching no persistence, identity,
   secrets, external contract or trust boundary) runs only the tests its change reaches (the repo's related-tests
-  command) before the push; the architect may make the edit itself, with no developer dispatch, lean pass or GPT review,
+  command) before the push; the architect may make the edit itself, with no developer dispatch, lean pass or cross-vendor review,
   and says so in the report. A **whole ticket, a merge of several tickets, or any change to persistence, identity,
   secrets, a contract or a trust boundary** keeps the full local gate and the full loop. A repo's own docs may set a
   stricter line, never a looser one.
@@ -226,7 +228,7 @@ Check `git diff --stat` against the base at every hand-back and before packaging
 
 After all tickets are complete:
 
-1. Run `${CLAUDE_PLUGIN_ROOT}/skills/nah/scripts/codex-role.sh code-reviewer "Final review. Tickets: <ids>. Base ref: <branch-point>. Review the full diff against the tickets."` If tickets were deleted, include a self-contained brief and tell the reviewer not to run `tk`.
+1. Run the code-reviewer runner named in `.nah/protocol.md` (default `${CLAUDE_PLUGIN_ROOT}/skills/nah/scripts/codex-role.sh code-reviewer`) with `"Final review. Tickets: <ids>. Base ref: <branch-point>. Review the full diff against the tickets."` If tickets were deleted, include a self-contained brief and tell the reviewer not to run `tk`.
 2. Critically evaluate the findings: push back on weak or speculative ones, confirm strong ones, apply your own judgment.
 3. Dispatch fixes to `nah:nah-developer`; re-review when the fix is material.
 4. Summarise implemented work, tradeoffs, validation and remaining risks for the user, in your own words.
@@ -353,6 +355,6 @@ A change of model or runner is made in this file on the user's instruction, with
 `${CLAUDE_PLUGIN_ROOT}/skills/nah/scripts/pi-role.sh <role> [--model provider/id] [--thinking level] [--cwd dir] [--out file] [--rw] "<task>"`
 
 - Roles are `roles/*.md`; defaults per role in `roles/models.env`. A repository overrides them in `<repo>/.nah/models.env` (the same `<ROLE>_MODEL=` / `<ROLE>_THINKING=` lines, read as data); `--model` wins over both.
-- Uses the standalone `pi` at `~/.local/bin/pi` and its `~/.pi/agent` logins. On `refresh_token_invalidated` it tells you to run `pi` then `/login <provider>`.
+- Uses `pi` on the PATH (or `PI_BIN`) and its `~/.pi/agent` logins. On `refresh_token_invalidated` it tells you to run `pi` then `/login <provider>`.
 - Read-only tool set by default; `--rw` adds write/edit (only for a developer run through pi).
 - Tasks over ~8k chars are passed as a file automatically.

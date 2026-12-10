@@ -2,7 +2,9 @@
 
 One page that asks the user for every decision waiting on them, with the evidence beside each ask. The user reads it,
 replies with the words it names, and the loop moves on. The page is a lavish review page, run by the `lavish-axi` CLI: a
-required dependency that this skill's `scripts/install.sh` installs, pinned, into `~/.local/bin`. Use it on two branches:
+dependency that this skill's `scripts/install.sh` installs, pinned, into `~/.local/bin`. Without it (not installed,
+or a host that cannot run it), put the same asks in the chat as a numbered list with their reply words and keep the
+`waiting-on:` notes; the rest of this file still applies. Use it on two branches:
 
 - **Asking**: a gate or decision you are about to put to the user carries evidence (screenshots, a prototype,
   before/after, options to compare) or more than one ask.
@@ -53,7 +55,7 @@ tk add-note <id> 'answered: <ask> · <reply>'    # when the reply arrives
    repo: lavish defaults to `.lavish/` in the cwd), rewritten in place as asks are answered and new ones arrive. If
    the user ended the session from the browser, reopen (`--reopen`) only for a new ask. Hand over the
    `http://127.0.0.1:<port>/session/<id>` link it prints (the `install.sh` wrapper keeps lavish on loopback; a
-   Tailscale or LAN host name in it means the wrapper was bypassed: run `scripts/install.sh`), and only after the page loaded for you: `curl` returns 200, and a browser tool (when the session has one)
+   host name other than 127.0.0.1 in it means the wrapper was bypassed: run `scripts/install.sh`), and only after the page loaded for you: `curl` returns 200, and a browser tool (when the session has one)
    shows the page with no console errors. If you could not check it in a browser, say so. If `lavish-axi` is not on PATH,
    run `scripts/install.sh`; if it still cannot run, give the file's full path and say why.
 5. **Hand over in the chat**: the asks in three to six lines with their reply words, so the user can answer without
