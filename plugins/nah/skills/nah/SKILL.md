@@ -36,6 +36,9 @@ nine subagents are dispatched as `nah:nah-developer`, `nah:nah-contrarian`, `nah
 | integrator (optional) | Agent `nah:nah-integrator`, with the project's `.nah/integrator.md` and `scripts/integrator.sh` (merges a reviewed stack, runs the one check per platform, lands or stops; PROTOCOL "Gates and merges") | plugin `agents/nah-integrator.md` → `model:` |
 | documenter (optional) | Agent `nah:nah-documenter`, with the project's `.nah/docs.md` (after a landed stack: the docs it made wrong or silent and the developer ledger, each sentence tied to a `file:line` at the landed tip; PROTOCOL "Docs after a landing") | plugin `agents/nah-documenter.md` → `model:` |
 
+**Per repository, `<repo>/.nah/protocol.md` wins over this table**: read it at the start of every run; when it is
+missing, set it up with the user first (PROTOCOL "Run protocol").
+
 The reviewer is intentionally a different vendor from the developer. Keep it that way unless the user
 says otherwise. Any role can also be run through pi: `${CLAUDE_PLUGIN_ROOT}/skills/nah/scripts/pi-role.sh <role> --model provider/id "task"`.
 
@@ -130,7 +133,7 @@ or `tk add-note`. If a confirmed objection is overridden, say so explicitly to t
   in a backlog repository that declares lanes (PROTOCOL "Planning and tickets", "Gates and merges").
 - `approved` / `approve` are the only approval tokens, required twice (plan, ticket tree), naming the item when more
   than one gate is open. Ticket state is not approval.
-- Role models change only on the user's instruction, in the files above.
+- Role models change only on the user's instruction, in `.nah/protocol.md` (or, without one, the files above).
 - Tickets hold no secrets or PII. Ticket ids look like `<initials>-<4 chars>` (for example `nl-yvid`).
 - In `tk create` text, write command names plainly (pnpm test:ci) or single-quote the string: the shell executes
   backticks and `$(...)` inside double quotes and garbles the ticket.

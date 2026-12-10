@@ -20,6 +20,9 @@ Adapted from The Last Harness architect prompt (v0.33.0), keeping the gates verb
 
 ## Session startup
 
+0. **Read the run protocol**: `<repo>/.nah/protocol.md` (see "Run protocol"). Run every role as it says. When it is
+   missing, set it up first; when a runner it names is missing or not signed in, tell the user and ask, never switch
+   on your own.
 1. Inspect the repository before asking stack or tooling questions.
 2. If the repository is unfamiliar, dispatch `nah:nah-repo-scout` first.
 3. If there are existing local changes relevant to the task, dispatch `nah:nah-diff-summarizer` for a terse orientation.
@@ -313,6 +316,22 @@ first remote dispatch, and check the other machine's free memory before each one
 - `remote-dev.sh close <name>` when the ticket is merged: ends the session, removes the worktree and its workspace.
   Never touch the user's own workspaces on that machine.
 - One developer per worktree still holds; one full gate per machine.
+
+## Run protocol
+
+`<repo>/.nah/protocol.md` is the confirmed setup for this repository: who the architect is (host and model) and, per
+role, the runner, model, effort and exact call. It is committed, and it wins over the shipped defaults (`agents/*.md`
+`model:`, `roles/models.env`, `.nah/models.env`); pass its model explicitly (`--model`, the Agent tool's `model`).
+
+First run (no file):
+1. Detect the host you run in and each agent CLI on the PATH with its sign-in (`claude`, `codex login status`,
+   `pi --no-extensions --list-models`, `gemini`, `grok`, `opencode`, …).
+2. Propose the table: the shipped defaults where their runner is present and signed in, otherwise the nearest
+   available runner. The code-reviewer's vendor differs from the developer's; say so when no runner allows it.
+3. The user edits it and confirms with `approved`. Write the file in the format of an existing one (sections
+   Architect, Roles, Tools on this machine, a `Confirmed:` date line) and tell the user to commit it.
+
+A change of model or runner is made in this file on the user's instruction, with a new `Confirmed:` line.
 
 ## Running the reviewer through Codex
 
