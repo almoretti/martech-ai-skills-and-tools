@@ -1,0 +1,21 @@
+microsoft-ads-axi
+Copyright (c) 2026 Alessandro Moretti. Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+An AXI rebuild of microsoft-ads-cli (CLI/microsoft-ads-cli in this repository), which is itself a rebuild of
+microsoft-ads-cli by Benn Huang (https://github.com/Bin-Huang/microsoft-ads-cli), used under the Apache-2.0 license.
+The original copyright and license are retained in LICENSE.
+
+Modifications in this rebuild (2026):
+- Rewritten in plain JavaScript (no build step) on axi-sdk-js: TOON output, a live home view, help[] next steps,
+  structured errors with exit codes 0 / 1 / 2, unknown flags rejected before any request
+- Ported the auth login flow (Microsoft Entra or Google-federated OAuth2), token refresh and credentials file
+  unchanged, so existing logins keep working
+- Ported every command of microsoft-ads-cli, including the report submit / poll / download flow
+- Added customers, customer, targets, ad-group-targets, asset-groups, negative-sites, experiments, recommendations,
+  budget-opportunities, keyword-ideas, search-terms, and a `report <type>` command covering every Reporting
+  Service v13 report type, with columns generated from Microsoft's published WSDL (src/reports.json)
+- Corrected the Ad Insight and Bulk REST base URLs, and handled operation and partial errors returned inside 200s
+
+Built on axi-sdk-js (MIT, https://github.com/kunchenguid/axi) and follows the AXI principles at https://axi.md.
+Report columns come from Microsoft's Reporting Service v13 WSDL; REST paths and request shapes were checked against
+Microsoft Learn and Microsoft's msads SDK (MIT).
