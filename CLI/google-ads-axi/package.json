@@ -1,0 +1,34 @@
+{
+  "name": "google-ads-axi",
+  "version": "0.1.0",
+  "description": "Read-only Google Ads API AXI for AI agents (and humans): curated GAQL reports, raw GAQL, field metadata, TOON output",
+  "type": "module",
+  "bin": {
+    "google-ads-axi": "bin/google-ads-axi.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "check:fields": "node scripts/check-fields.mjs"
+  },
+  "author": "Alessandro Moretti",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/almoretti/martech-ai-skills-and-tools.git",
+    "directory": "CLI/google-ads-axi"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": ["google-ads", "google-ads-api", "gaql", "ads", "axi", "cli", "ai-agent", "toon"],
+  "dependencies": {
+    "axi-sdk-js": "^0.1.14"
+  }
+}

@@ -1,0 +1,390 @@
+// Curated read reports. Each one is a GAQL template: google-ads-axi builds SELECT … FROM … WHERE … ORDER BY … LIMIT.
+// Field names are Google Ads API v26 GAQL names (also valid on v23), checked against Google's REST discovery doc and the per-resource
+// field pages (scripts/check-fields.mjs). `--fields` replaces `fields`; `--fields +a,b` appends to them.
+//
+//   from     GAQL resource              fields   default SELECT list (3-6 columns)
+//   detail   positional ids after the customer id, each [name, GAQL field]; one row is shown as an object
+//   filters  extra flags -> GAQL field (numeric ids)        status  field filtered by --status (default: not REMOVED)
+//   metrics  true = needs a date range (--during / --start --end), adds a totals row
+//   range    datetime field filtered with --start/--end (change history; default the last 14 days)
+//   where    fixed conditions           order    default ORDER BY          strip   prefixes dropped from column names
+//   next     follow-up commands for help[] ({cid} = the customer id)
+
+const PERF = ["metrics.impressions", "metrics.clicks", "metrics.cost_micros", "metrics.conversions"];
+const CAMPAIGN = { campaign: "campaign.id" };
+const CAMPAIGN_ADGROUP = { campaign: "campaign.id", "ad-group": "ad_group.id" };
+
+export const REPORTS = {
+  // ---- account -------------------------------------------------------------------------------------------------
+  customer: {
+    summary: "One account: name, currency, time zone, manager flag, status",
+    from: "customer",
+    fields: ["customer.id", "customer.descriptive_name", "customer.currency_code", "customer.time_zone", "customer.manager", "customer.status"],
+    more: ["customer.auto_tagging_enabled", "customer.test_account"],
+    single: true,
+    next: ["campaigns {cid}", "account-stats {cid}"],
+  },
+  "account-hierarchy": {
+    summary: "Accounts under a manager (MCC) account, by level",
+    from: "customer_client",
+    fields: ["customer_client.id", "customer_client.descriptive_name", "customer_client.level", "customer_client.manager", "customer_client.status"],
+    more: ["customer_client.client_customer", "customer_client.currency_code", "customer_client.time_zone"],
+    order: "customer_client.level",
+    limit: 200,
+    next: ["customer <id>"],
+  },
+  "account-stats": {
+    summary: "Account totals for the period (--segments date for a daily trend)",
+    from: "customer",
+    fields: [...PERF, "metrics.conversions_value"],
+    metrics: true,
+    next: ["campaign-stats {cid}", "device-stats {cid}"],
+  },
+  billing: {
+    summary: "Billing setups",
+    from: "billing_setup",
+    fields: ["billing_setup.id", "billing_setup.status", "billing_setup.payments_account", "billing_setup.start_date_time"],
+    more: ["billing_setup.end_date_time"],
+  },
+
+  // ---- structure -----------------------------------------------------------------------------------------------
+  campaigns: {
+    summary: "Campaigns: id, name, status, channel, bidding",
+    from: "campaign",
+    fields: ["campaign.id", "campaign.name", "campaign.status", "campaign.advertising_channel_type", "campaign.bidding_strategy_type"],
+    more: ["campaign.serving_status", "campaign.campaign_budget", "campaign.start_date_time", "campaign.end_date_time"],
+    status: "campaign.status",
+    order: "campaign.name",
+    next: ["campaign-stats {cid}", "campaign {cid} <campaign-id>"],
+  },
+  campaign: {
+    summary: "One campaign with its settings",
+    from: "campaign",
+    detail: [["campaign-id", "campaign.id"]],
+    fields: [
+      "campaign.id", "campaign.name", "campaign.status", "campaign.serving_status", "campaign.advertising_channel_type",
+      "campaign.advertising_channel_sub_type", "campaign.bidding_strategy_type", "campaign.campaign_budget", "campaign.start_date_time",
+      "campaign.end_date_time", "campaign.network_settings.target_google_search", "campaign.network_settings.target_search_network",
+      "campaign.network_settings.target_content_network", "campaign.url_custom_parameters",
+    ],
+    single: true,
+    next: ["ad-groups {cid} --campaign <campaign-id>", "campaign-stats {cid} --campaign <campaign-id>"],
+  },
+  "campaign-budgets": {
+    summary: "Campaign budgets (amount in account currency)",
+    from: "campaign_budget",
+    fields: ["campaign_budget.id", "campaign_budget.name", "campaign_budget.amount_micros", "campaign_budget.delivery_method", "campaign_budget.status"],
+    more: ["campaign_budget.total_amount_micros", "campaign_budget.period", "campaign_budget.type", "campaign_budget.explicitly_shared"],
+    status: "campaign_budget.status",
+    order: "campaign_budget.name",
+  },
+  "bidding-strategies": {
+    summary: "Portfolio bidding strategies",
+    from: "bidding_strategy",
+    fields: ["bidding_strategy.id", "bidding_strategy.name", "bidding_strategy.type", "bidding_strategy.status", "bidding_strategy.campaign_count"],
+    more: ["bidding_strategy.target_cpa.target_cpa_micros", "bidding_strategy.target_roas.target_roas", "bidding_strategy.currency_code"],
+    status: "bidding_strategy.status",
+    order: "bidding_strategy.name",
+  },
+  "ad-groups": {
+    summary: "Ad groups with their campaign",
+    from: "ad_group",
+    fields: ["ad_group.id", "ad_group.name", "ad_group.status", "ad_group.type", "campaign.name"],
+    more: ["ad_group.cpc_bid_micros", "ad_group.cpm_bid_micros", "ad_group.target_cpa_micros", "campaign.id"],
+    filters: CAMPAIGN,
+    status: "ad_group.status",
+    order: "ad_group.name",
+    next: ["ad-group-stats {cid}", "ads {cid} --ad-group <ad-group-id>"],
+  },
+  "ad-group": {
+    summary: "One ad group with its bids",
+    from: "ad_group",
+    detail: [["ad-group-id", "ad_group.id"]],
+    fields: [
+      "ad_group.id", "ad_group.name", "ad_group.status", "ad_group.type", "ad_group.campaign", "ad_group.cpc_bid_micros",
+      "ad_group.cpm_bid_micros", "ad_group.target_cpa_micros", "ad_group.effective_target_cpa_micros", "ad_group.effective_target_roas",
+    ],
+    single: true,
+    next: ["ads {cid} --ad-group <ad-group-id>", "keywords {cid} --ad-group <ad-group-id>"],
+  },
+  ads: {
+    summary: "Ads: type, status, approval, ad group",
+    from: "ad_group_ad",
+    fields: ["ad_group_ad.ad.id", "ad_group_ad.ad.type", "ad_group_ad.status", "ad_group_ad.policy_summary.approval_status", "ad_group.name"],
+    more: ["ad_group_ad.ad.name", "ad_group_ad.ad.final_urls", "ad_group_ad.ad_strength", "ad_group_ad.ad.responsive_search_ad.headlines"],
+    filters: CAMPAIGN_ADGROUP,
+    status: "ad_group_ad.status",
+    order: "ad_group_ad.ad.id",
+    strip: ["ad_group_ad"],
+    next: ["ad {cid} <ad-group-id> <ad-id>", "ad-stats {cid}"],
+  },
+  ad: {
+    summary: "One ad with its copy (headlines, descriptions, URLs)",
+    from: "ad_group_ad",
+    detail: [["ad-group-id", "ad_group.id"], ["ad-id", "ad_group_ad.ad.id"]],
+    fields: [
+      "ad_group_ad.ad.id", "ad_group_ad.ad.name", "ad_group_ad.ad.type", "ad_group_ad.status", "ad_group_ad.policy_summary.approval_status",
+      "ad_group_ad.ad.final_urls", "ad_group_ad.ad.display_url", "ad_group_ad.ad.responsive_search_ad.headlines",
+      "ad_group_ad.ad.responsive_search_ad.descriptions", "ad_group_ad.ad_group",
+    ],
+    single: true,
+    strip: ["ad_group_ad"],
+  },
+  keywords: {
+    summary: "Keywords (positive and ad-group negatives): text, match type, status, quality score",
+    from: "ad_group_criterion",
+    fields: [
+      "ad_group_criterion.keyword.text", "ad_group_criterion.keyword.match_type", "ad_group_criterion.status",
+      "ad_group_criterion.negative", "ad_group_criterion.quality_info.quality_score", "ad_group.name",
+    ],
+    more: ["ad_group_criterion.criterion_id", "ad_group_criterion.cpc_bid_micros", "ad_group_criterion.approval_status", "campaign.name"],
+    where: ["ad_group_criterion.type = 'KEYWORD'"],
+    filters: CAMPAIGN_ADGROUP,
+    status: "ad_group_criterion.status",
+    order: "ad_group_criterion.keyword.text",
+    strip: ["ad_group_criterion"],
+    next: ["keyword-stats {cid}", "search-terms {cid}"],
+  },
+  "negative-keywords": {
+    summary: "Shared negative keyword lists",
+    from: "shared_set",
+    fields: ["shared_set.id", "shared_set.name", "shared_set.status", "shared_set.member_count", "shared_set.reference_count"],
+    where: ["shared_set.type = 'NEGATIVE_KEYWORDS'"],
+    status: "shared_set.status",
+    order: "shared_set.name",
+  },
+  "user-lists": {
+    summary: "Remarketing and customer lists with sizes",
+    from: "user_list",
+    fields: ["user_list.id", "user_list.name", "user_list.type", "user_list.size_for_search", "user_list.membership_status"],
+    more: ["user_list.size_for_display", "user_list.description", "user_list.membership_life_span", "user_list.match_rate_percentage"],
+    order: "user_list.name",
+  },
+  assets: {
+    summary: "Assets (images, videos, text, sitelinks, …); --type filters",
+    from: "asset",
+    fields: ["asset.id", "asset.name", "asset.type", "asset.final_urls"],
+    more: ["asset.resource_name", "asset.text_asset.text", "asset.youtube_video_asset.youtube_video_id", "asset.image_asset.full_size.url"],
+    enums: { type: ["asset.type", ["IMAGE", "MEDIA_BUNDLE", "TEXT", "YOUTUBE_VIDEO", "LEAD_FORM", "CALL", "CALLOUT", "SITELINK", "STRUCTURED_SNIPPET", "PRICE", "PROMOTION", "PAGE_FEED", "LOCATION", "BUSINESS_MESSAGE"]] },
+    order: "asset.id",
+  },
+  extensions: {
+    summary: "Campaign-level asset links (sitelinks, callouts, … attached to campaigns)",
+    from: "campaign_asset",
+    fields: ["campaign_asset.asset", "campaign_asset.field_type", "campaign_asset.status", "campaign.name"],
+    more: ["campaign.id", "campaign_asset.primary_status"],
+    filters: CAMPAIGN,
+    status: "campaign_asset.status",
+    order: "campaign.name",
+  },
+  "asset-groups": {
+    summary: "Performance Max asset groups: status and ad strength",
+    from: "asset_group",
+    fields: ["asset_group.id", "asset_group.name", "asset_group.status", "asset_group.ad_strength", "campaign.name"],
+    more: ["asset_group.primary_status", "asset_group.final_urls", "campaign.id"],
+    filters: CAMPAIGN,
+    status: "asset_group.status",
+    order: "asset_group.name",
+    next: ["asset-group-assets {cid} --asset-group <asset-group-id>"],
+  },
+  "asset-group-assets": {
+    summary: "Assets inside Performance Max asset groups, with their serving status",
+    from: "asset_group_asset",
+    fields: ["asset_group_asset.field_type", "asset_group_asset.status", "asset_group_asset.primary_status", "asset.type", "asset.name"],
+    more: ["asset_group_asset.asset", "asset_group.name", "asset.text_asset.text"],
+    filters: { campaign: "campaign.id", "asset-group": "asset_group.id" },
+    status: "asset_group_asset.status",
+    order: "asset_group_asset.field_type",
+  },
+  "conversion-actions": {
+    summary: "Conversion actions: type, status, category, counting",
+    from: "conversion_action",
+    fields: ["conversion_action.id", "conversion_action.name", "conversion_action.type", "conversion_action.status", "conversion_action.category"],
+    more: [
+      "conversion_action.counting_type", "conversion_action.primary_for_goal", "conversion_action.click_through_lookback_window_days",
+      "conversion_action.view_through_lookback_window_days",
+    ],
+    status: "conversion_action.status",
+    order: "conversion_action.name",
+    next: ["conversion-stats {cid}"],
+  },
+  recommendations: {
+    summary: "Google's open recommendations for the account",
+    from: "recommendation",
+    fields: ["recommendation.type", "recommendation.campaign", "recommendation.ad_group", "recommendation.dismissed"],
+    more: ["recommendation.resource_name", "recommendation.campaign_budget"],
+    order: "recommendation.type",
+  },
+
+  // ---- performance (need a date range; default LAST_30_DAYS) ------------------------------------------------------
+  "campaign-stats": {
+    summary: "Campaign performance for the period (--segments date,device,… to split)",
+    from: "campaign",
+    fields: ["campaign.id", "campaign.name", ...PERF],
+    more: ["metrics.ctr", "metrics.average_cpc", "metrics.conversions_value", "metrics.cost_per_conversion", "metrics.all_conversions", "metrics.interactions"],
+    metrics: true,
+    filters: CAMPAIGN,
+    next: ["ad-group-stats {cid} --campaign <campaign-id>", "impression-share {cid}"],
+  },
+  "ad-group-stats": {
+    summary: "Ad group performance for the period",
+    from: "ad_group",
+    fields: ["ad_group.id", "ad_group.name", "campaign.name", ...PERF],
+    more: ["metrics.ctr", "metrics.average_cpc", "metrics.conversions_value", "campaign.id"],
+    metrics: true,
+    filters: CAMPAIGN_ADGROUP,
+    next: ["keyword-stats {cid} --ad-group <ad-group-id>", "ad-stats {cid} --ad-group <ad-group-id>"],
+  },
+  "ad-stats": {
+    summary: "Ad performance for the period",
+    from: "ad_group_ad",
+    fields: ["ad_group_ad.ad.id", "ad_group_ad.ad.type", "ad_group.name", ...PERF],
+    more: ["metrics.ctr", "metrics.average_cpc", "ad_group_ad.ad.name", "campaign.id"],
+    metrics: true,
+    filters: CAMPAIGN_ADGROUP,
+    strip: ["ad_group_ad"],
+    next: ["ad {cid} <ad-group-id> <ad-id>"],
+  },
+  "keyword-stats": {
+    summary: "Keyword performance for the period",
+    from: "keyword_view",
+    fields: ["ad_group_criterion.keyword.text", "ad_group_criterion.keyword.match_type", ...PERF],
+    more: ["metrics.ctr", "metrics.average_cpc", "ad_group_criterion.quality_info.quality_score", "ad_group.name", "campaign.name"],
+    metrics: true,
+    filters: CAMPAIGN_ADGROUP,
+    strip: ["ad_group_criterion"],
+    next: ["search-terms {cid}"],
+  },
+  "search-terms": {
+    summary: "Search terms that triggered ads, with status (added/excluded/none)",
+    from: "search_term_view",
+    fields: ["search_term_view.search_term", "search_term_view.status", ...PERF],
+    more: ["metrics.ctr", "metrics.conversions_value", "ad_group.name", "campaign.name"],
+    metrics: true,
+    filters: CAMPAIGN_ADGROUP,
+  },
+  "impression-share": {
+    summary: "Search impression share and the share lost to budget and rank, by campaign",
+    from: "campaign",
+    fields: [
+      "campaign.name", "metrics.search_impression_share", "metrics.search_budget_lost_impression_share",
+      "metrics.search_rank_lost_impression_share", "metrics.impressions",
+    ],
+    more: ["metrics.search_top_impression_share", "metrics.search_absolute_top_impression_share", "metrics.cost_micros", "campaign.id"],
+    metrics: true,
+    filters: CAMPAIGN,
+    where: ["campaign.advertising_channel_type IN ('SEARCH', 'SHOPPING')"],
+    order: "metrics.impressions DESC",
+  },
+  "device-stats": {
+    summary: "Account performance by device (campaign-stats --segments device splits by campaign)",
+    from: "customer",
+    fields: ["segments.device", ...PERF],
+    more: ["metrics.ctr", "metrics.conversions_value"],
+    metrics: true,
+  },
+  "hour-stats": {
+    summary: "Account performance by hour of day (--segments day_of_week to add the weekday)",
+    from: "customer",
+    fields: ["segments.hour", ...PERF],
+    more: ["metrics.ctr", "metrics.conversions_value"],
+    metrics: true,
+    order: "segments.hour",
+  },
+  "geo-stats": {
+    summary: "Performance by country and location type, with country names",
+    from: "geographic_view",
+    fields: ["geographic_view.country_criterion_id", "geographic_view.location_type", ...PERF],
+    more: ["metrics.conversions_value", "campaign.name"],
+    metrics: true,
+    filters: CAMPAIGN,
+    geoNames: "geographic_view.country_criterion_id",
+  },
+  "age-stats": {
+    summary: "Performance by age range",
+    from: "age_range_view",
+    fields: ["ad_group_criterion.age_range.type", ...PERF],
+    more: ["ad_group.name", "campaign.name"],
+    metrics: true,
+    filters: CAMPAIGN_ADGROUP,
+    strip: ["ad_group_criterion"],
+  },
+  "gender-stats": {
+    summary: "Performance by gender",
+    from: "gender_view",
+    fields: ["ad_group_criterion.gender.type", ...PERF],
+    more: ["ad_group.name", "campaign.name"],
+    metrics: true,
+    filters: CAMPAIGN_ADGROUP,
+    strip: ["ad_group_criterion"],
+  },
+  "landing-pages": {
+    summary: "Landing page performance",
+    from: "landing_page_view",
+    fields: ["landing_page_view.unexpanded_final_url", ...PERF],
+    more: ["metrics.ctr", "metrics.mobile_friendly_clicks_percentage", "metrics.speed_score"],
+    metrics: true,
+    filters: CAMPAIGN_ADGROUP,
+    order: "metrics.clicks DESC",
+  },
+  "conversion-stats": {
+    summary: "Conversions by conversion action (conversion metrics only; Google does not split clicks or cost by action)",
+    from: "customer",
+    fields: ["segments.conversion_action_name", "segments.conversion_action_category", "metrics.conversions", "metrics.conversions_value", "metrics.all_conversions"],
+    more: ["segments.conversion_action", "metrics.all_conversions_value", "metrics.view_through_conversions"],
+    metrics: true,
+    noTotals: true,
+    order: "metrics.conversions DESC",
+  },
+  "audiences": {
+    summary: "Audience segments attached to campaigns, with performance",
+    from: "campaign_audience_view",
+    fields: ["campaign_audience_view.resource_name", "campaign.name", "metrics.impressions", "metrics.clicks", "metrics.cost_micros"],
+    more: ["metrics.conversions", "campaign.id"],
+    metrics: true,
+    filters: CAMPAIGN,
+  },
+  "asset-group-stats": {
+    summary: "Performance Max asset group performance",
+    from: "asset_group",
+    fields: ["asset_group.name", "campaign.name", ...PERF],
+    more: ["metrics.conversions_value", "asset_group.id", "asset_group.ad_strength"],
+    metrics: true,
+    filters: CAMPAIGN,
+  },
+  "shopping-products": {
+    summary: "Shopping product performance by item",
+    from: "shopping_performance_view",
+    fields: ["segments.product_item_id", "segments.product_title", "metrics.clicks", "metrics.cost_micros", "metrics.conversions", "metrics.conversions_value"],
+    more: ["metrics.impressions", "segments.product_brand", "segments.product_type_l1", "campaign.name"],
+    metrics: true,
+    filters: CAMPAIGN,
+  },
+
+  // ---- history (filtered on a datetime; --start/--end, default the last 14 days) ---------------------------------
+  "change-history": {
+    summary: "Who changed what (change events; Google keeps the last 30 days)",
+    from: "change_event",
+    fields: [
+      "change_event.change_date_time", "change_event.change_resource_type", "change_event.resource_change_operation",
+      "change_event.user_email", "change_event.changed_fields",
+    ],
+    more: ["change_event.client_type", "change_event.change_resource_name", "change_event.campaign", "change_event.ad_group"],
+    range: { field: "change_event.change_date_time", maxDays: 30 },
+    order: "change_event.change_date_time DESC",
+  },
+  "change-status": {
+    summary: "Which resources changed (added/changed/removed; Google keeps the last 90 days)",
+    from: "change_status",
+    fields: ["change_status.last_change_date_time", "change_status.resource_type", "change_status.resource_status", "change_status.resource_name"],
+    more: ["change_status.campaign", "change_status.ad_group"],
+    range: { field: "change_status.last_change_date_time", maxDays: 90 },
+    order: "change_status.last_change_date_time DESC",
+  },
+};
+
+// Old google-ads-cli names and short forms.
+export const ALIASES = { budgets: "campaign-budgets", hierarchy: "account-hierarchy", "search-term-stats": "search-terms" };
+
+// Default ORDER BY for metric reports without one.
+export const METRIC_ORDER = "metrics.cost_micros DESC";

@@ -1,0 +1,26 @@
+google-ads-axi
+Copyright (c) 2026 Alessandro Moretti. Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product is an AXI rebuild of google-ads-cli (CLI/google-ads-cli in this repository), which is itself a
+derivative work of:
+
+    google-ads-open-cli
+    Copyright (c) Benn Huang <tohuangbin@gmail.com>
+    https://github.com/Bin-Huang/google-ads-open-cli
+    Licensed under the Apache License, Version 2.0.
+
+Carried over from google-ads-cli: the OAuth2 credential model, the credentials file location
+(~/.config/google-ads-cli/credentials.json), token refresh, the `auth login` browser flow, and the command set
+with its GAQL queries.
+
+Modifications made by Alessandro Moretti:
+
+  - Rewritten in plain JavaScript as an AXI (https://axi.md): TOON output, a live home view, help[] next steps,
+    row counts and explicit empty states, structured errors with exit codes 0 / 1 / 2, unknown flags rejected.
+  - Commands rebuilt as curated GAQL reports with small default field sets, --fields / --where / --order-by,
+    date ranges, money converted from micros, totals rows, pagination and total counts.
+  - Added reports (search terms, impression share, device / hour / geo / age / gender, landing pages, conversions
+    by action, bidding strategies, Performance Max asset groups, recommendations, change history, shopping
+    products), a `fields` command over GoogleAdsFieldService, and refresh-token credentials from the environment.
+
+Built on axi-sdk-js (MIT, https://github.com/kunchenguid/axi).
