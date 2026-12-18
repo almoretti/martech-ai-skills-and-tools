@@ -39,6 +39,7 @@ with a bundled skill under its own `skills/` folder. All authenticate at runtime
 | `google-ads-cli` | Google Ads API | Node ESM + commander (TS) | OAuth2 + developer token (env or `~/.config/google-ads-cli/credentials.json`) |
 | `microsoft-ads-cli` | Microsoft Advertising (Bing Ads) REST v13 | Node ESM + commander (TS) | `auth login` browser OAuth2 (Google or Entra) with token refresh |
 | `gmc-cli` | Google Merchant Center (Merchant API) | Python + `pyproject.toml` | Google OAuth (application-default / service account) |
+| `ahrefs-axi` | Ahrefs API v3, every read endpoint (generated from the OpenAPI spec) | Node ESM + `axi-sdk-js` (AXI, TOON output) | `AHREFS_API_KEY` env |
 
 Each is a **standard CLI** — no proxy/gateway/broker layer. Build/run per its own README
 (`CLI/<name>/README.md`). `node_modules`, build output, virtualenvs and any secrets were intentionally
@@ -55,6 +56,7 @@ These tools are derivative works / were inspired by open-source projects — cre
 - **`microsoft-ads-cli`** — rebuild of **[microsoft-ads-cli](https://github.com/Bin-Huang/microsoft-ads-cli)**
   by Benn Huang, Apache-2.0. See `CLI/microsoft-ads-cli/NOTICE`.
 - **`gmc-cli`** — endpoint conventions mapped out by studying **[kiwoongeom/gmc-mcp](https://github.com/kiwoongeom/gmc-mcp)** (MIT).
+- **`ahrefs-axi`** — inspired by **[gxbvc/ahrefs-cli](https://github.com/gxbvc/ahrefs-cli)** (no licence, so no code copied; its command names live on as aliases); built on **[axi-sdk-js](https://github.com/kunchenguid/axi)** (MIT). See `CLI/ahrefs-axi/NOTICE`.
 
 Upstream licenses are retained in each tool's `LICENSE`/`NOTICE`.
 

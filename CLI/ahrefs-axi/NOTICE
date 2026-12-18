@@ -1,0 +1,8 @@
+ahrefs-axi
+Copyright (c) 2026 Alessandro Moretti. MIT licence (see the repository LICENSE).
+
+Inspired by ahrefs-cli by gxbvc (https://github.com/gxbvc/ahrefs-cli): its command set and short command names,
+kept here as aliases. No code was copied; that repository carries no licence. This CLI is written against Ahrefs'
+public API v3 and generates its endpoints from Ahrefs' published OpenAPI spec (https://docs.ahrefs.com/openapi.json).
+
+Built on axi-sdk-js (MIT, https://github.com/kunchenguid/axi) and follows the AXI principles at https://axi.md.

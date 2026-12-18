@@ -1,0 +1,33 @@
+{
+  "name": "ahrefs-axi",
+  "version": "0.1.0",
+  "description": "Read-only Ahrefs API v3 AXI for AI agents (and humans): every read endpoint from Ahrefs' OpenAPI spec, TOON output",
+  "type": "module",
+  "bin": {
+    "ahrefs-axi": "bin/ahrefs-axi.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "NOTICE"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "build:spec": "node scripts/build-spec.mjs"
+  },
+  "author": "Alessandro Moretti",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/almoretti/martech-ai-skills-and-tools.git",
+    "directory": "CLI/ahrefs-axi"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": ["ahrefs", "seo", "backlinks", "keywords", "axi", "cli", "ai-agent", "toon"],
+  "dependencies": {
+    "axi-sdk-js": "^0.1.14"
+  }
+}
