@@ -1,5 +1,7 @@
 # gmc-cli — Google Merchant Center CLI
 
+> **Deprecated:** superseded by [`gmc-axi`](../gmc-axi), an [AXI](https://axi.md) rebuild with wider API coverage that reads the same credentials file. This CLI is kept for existing users and gets no new features.
+
 [![PyPI](https://img.shields.io/pypi/v/gmc-cli)](https://pypi.org/project/gmc-cli/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 

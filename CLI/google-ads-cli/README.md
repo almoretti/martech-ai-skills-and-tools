@@ -1,5 +1,7 @@
 # google-ads-cli
 
+> **Deprecated:** superseded by [`google-ads-axi`](../google-ads-axi), an [AXI](https://axi.md) rebuild with wider API coverage that reads the same credentials file. This CLI is kept for existing users and gets no new features.
+
 Google Ads CLI & Skills for AI agents (and humans). Run custom GAQL queries, pull campaign and keyword stats, navigate MCC account hierarchies, audit conversion tracking, and more.
 
 **Works with:** OpenClaw, Claude Code, Cursor, Codex, and any agent that can run shell commands.

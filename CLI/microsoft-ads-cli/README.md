@@ -1,5 +1,7 @@
 # microsoft-ads-cli
 
+> **Deprecated:** superseded by [`microsoft-ads-axi`](../microsoft-ads-axi), an [AXI](https://axi.md) rebuild with wider API coverage that reads the same credentials file. This CLI is kept for existing users and gets no new features.
+
 Microsoft Advertising (Bing Ads) CLI & Skills for AI agents (and humans). Pull campaign, ad group, ad, and keyword stats, navigate account hierarchies, audit conversion tracking (UET), and more — 1:1 functional parity with its sibling [google-ads-cli](../google-ads-cli).
 
 **Works with:** OpenClaw, Claude Code, Cursor, Codex, and any agent that can run shell commands.
