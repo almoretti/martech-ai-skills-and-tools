@@ -1,0 +1,9 @@
+gmc-axi
+Copyright (c) 2026 Alessandro Moretti. Apache-2.0 (see LICENSE).
+
+An AXI rebuild of gmc-cli (CLI/gmc-cli in this repository): same auth sources, credential file and verified report
+queries, now in Node with every Merchant API v1 method generated from Google's discovery documents.
+gmc-cli's endpoint conventions were mapped out by studying kiwoongeom/gmc-mcp (MIT, https://github.com/kiwoongeom/gmc-mcp).
+
+Built on axi-sdk-js (MIT, https://github.com/kunchenguid/axi) and google-auth-library (Apache-2.0); follows the AXI
+principles at https://axi.md.

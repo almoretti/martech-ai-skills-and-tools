@@ -1,0 +1,27 @@
+{
+  "name": "gmc-axi",
+  "version": "0.1.0",
+  "description": "Google Merchant Center (Merchant API v1) AXI for AI agents (and humans): every method from Google's discovery docs, TOON output, guarded writes",
+  "type": "module",
+  "bin": {
+    "gmc-axi": "bin/gmc-axi.js"
+  },
+  "files": ["bin", "src", "README.md", "LICENSE", "NOTICE"],
+  "scripts": {
+    "test": "node --test",
+    "build:spec": "node scripts/build-spec.mjs"
+  },
+  "author": "Alessandro Moretti",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/almoretti/martech-ai-skills-and-tools.git",
+    "directory": "CLI/gmc-axi"
+  },
+  "engines": { "node": ">=20" },
+  "keywords": ["google-merchant-center", "merchant-api", "google-shopping", "axi", "cli", "ai-agent", "toon"],
+  "dependencies": {
+    "axi-sdk-js": "^0.1.14",
+    "google-auth-library": "^10.0.0"
+  }
+}
