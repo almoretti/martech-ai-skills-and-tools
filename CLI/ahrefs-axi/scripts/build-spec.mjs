@@ -51,6 +51,6 @@ for (const [path, item] of Object.entries(spec.paths)) {
   });
 }
 const out = new URL("../src/endpoints.json", import.meta.url);
-writeFileSync(out, JSON.stringify({ source: src, generated: new Date().toISOString().slice(0, 10), endpoints: ops }) + "\n");
+writeFileSync(out, JSON.stringify({ source: /^https?:/.test(src) ? src : "https://docs.ahrefs.com/openapi.json", generated: new Date().toISOString().slice(0, 10), endpoints: ops }) + "\n");
 const byTool = ops.reduce((a, o) => ((a[o.tool] = (a[o.tool] ?? 0) + 1), a), {});
 console.log(`${ops.length} read endpoints`, byTool);
