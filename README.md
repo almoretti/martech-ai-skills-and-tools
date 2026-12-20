@@ -62,6 +62,7 @@ All authenticate at runtime and carry no secrets. They are **standard CLIs** —
 | [`google-ads-axi`](CLI/google-ads-axi) | Google Ads API (39 GAQL reports + raw GAQL + field metadata) | Node ESM, [AXI](https://axi.md) (TOON output) | OAuth2 + developer token (env, or `~/.config/google-ads-cli/credentials.json`) |
 | [`microsoft-ads-axi`](CLI/microsoft-ads-axi) | Microsoft Advertising REST v13 (all 48 report types, from the Reporting WSDL) | Node ESM, [AXI](https://axi.md) (TOON output) | `auth login` browser OAuth2 (Google or Entra), token refresh |
 | [`gmc-axi`](CLI/gmc-axi) | Google Merchant API v1 (130 methods from the discovery docs; writes need `--yes`) | Node ESM, [AXI](https://axi.md) (TOON output) | Google OAuth (login, service account or ADC) |
+| [`gsc-axi`](CLI/gsc-axi) | Google Search Console (performance, compare, striking distance, low CTR, cannibalization, URL Inspection, sitemaps) | Node ESM, [AXI](https://axi.md) (TOON output) | Google OAuth (login, service account or ADC) |
 | [`ahrefs-axi`](CLI/ahrefs-axi) | Ahrefs API v3 (143 read endpoints, from the OpenAPI spec) | Node ESM, [AXI](https://axi.md) (TOON output) | `AHREFS_API_KEY` env |
 
 Install dependencies fresh per each tool's own `README.md` (`npm i` / `pnpm i` / Python env) — build

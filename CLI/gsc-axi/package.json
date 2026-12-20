@@ -1,0 +1,26 @@
+{
+  "name": "gsc-axi",
+  "version": "0.1.0",
+  "description": "Google Search Console AXI for AI agents (and humans): performance reports, striking-distance and CTR insights, URL inspection, sitemaps; TOON output",
+  "type": "module",
+  "bin": {
+    "gsc-axi": "bin/gsc-axi.js"
+  },
+  "files": ["bin", "src", "README.md", "NOTICE"],
+  "scripts": {
+    "test": "node --test"
+  },
+  "author": "Alessandro Moretti",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/almoretti/martech-ai-skills-and-tools.git",
+    "directory": "CLI/gsc-axi"
+  },
+  "engines": { "node": ">=20" },
+  "keywords": ["google-search-console", "search-console", "seo", "gsc", "axi", "cli", "ai-agent", "toon"],
+  "dependencies": {
+    "axi-sdk-js": "^0.1.14",
+    "google-auth-library": "^10.0.0"
+  }
+}

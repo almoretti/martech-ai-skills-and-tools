@@ -1,0 +1,6 @@
+gsc-axi
+Copyright (c) 2026 Alessandro Moretti. MIT licence (see the repository LICENSE).
+
+Written against Google's public Search Console API (https://developers.google.com/webmaster-tools).
+Built on axi-sdk-js (MIT, https://github.com/kunchenguid/axi) and google-auth-library (Apache-2.0); follows the AXI
+principles at https://axi.md.
