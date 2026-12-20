@@ -26,7 +26,7 @@ const COMMON_FLAGS = {
   "dry-run": "print the GAQL request without sending it (no credentials needed)",
   credentials: "credentials JSON file (default ~/.config/google-ads-cli/credentials.json)",
 };
-const BOOL = new Set(["full", "dry-run", "details", "no-browser"]);
+const BOOL = new Set(["full", "dry-run", "details", "no-browser", "manual"]);
 
 const today = () => new Date().toISOString().slice(0, 10);
 const daysAgo = (n, from = new Date()) => new Date(from.getTime() - n * 864e5).toISOString().slice(0, 10);
@@ -535,6 +535,8 @@ const LOGIN_FLAGS = {
   "login-customer-id": "manager (MCC) id to send as login-customer-id, saved in the file",
   port: "local callback port (default 0 = any free port)",
   "no-browser": "print the authorization URL to stderr instead of opening a browser",
+  manual: "no browser on this machine: print a sign-in link to open on any device (step 1 of 2)",
+  code: "step 2: the URL the browser landed on after --manual (or just its code)",
   credentials: "where to save (default ~/.config/google-ads-cli/credentials.json)",
 };
 

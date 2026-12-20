@@ -29,6 +29,10 @@ microsoft-ads-axi auth login --identity-provider google --developer-token <token
   --client-id <id>.apps.googleusercontent.com --client-secret <secret>
 ```
 
+No browser on this machine (SSH, a server, a remote session)? Add `--manual` to print a sign-in link to open on any
+device; after signing in, the page fails to load `localhost` (expected). Run the same command with
+`--code "<the URL from the address bar>"` instead of `--manual` to finish.
+
 - **Developer token**: [Microsoft Advertising Developer Portal](https://developers.ads.microsoft.com/Account).
 - **Client ID**: your own Entra app registration (App registrations → New → Authentication → *Mobile and desktop
   applications*, redirect URI `http://localhost`; no secret needed). No client ID ships with this tool.

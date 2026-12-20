@@ -235,3 +235,17 @@ test("fields queries GoogleAdsFieldService", async () => {
   assert.match(r.out, /campaign\.id,INT64/); // sorted
   assert.match(r.out, /metrics: "?1 selectable: metrics.clicks/);
 });
+
+test("auth login --manual prints a link; --code exchanges the pasted URL's code with the same redirect and saves", async () => {
+  const dir = tmp();
+  const env = { GOOGLE_ADS_DEVELOPER_TOKEN: "dt", GOOGLE_ADS_CLIENT_ID: "cid", GOOGLE_ADS_CLIENT_SECRET: "cs", GOOGLE_ADS_CREDENTIALS: join(dir, "c.json") };
+  const m = await run(["auth", "login", "--manual"], { env });
+  assert.equal(m.calls.length, 0);
+  assert.match(m.out, /redirect_uri=http%3A%2F%2F127\.0\.0\.1%3A8765/);
+  const c = await run(["auth", "login", "--code", "http://127.0.0.1:8765/?code=abc&scope=x"], { env, reply: () => ({ access_token: "a", refresh_token: "r", expires_in: 3600 }) });
+  assert.equal(c.code, 0);
+  const sent = new URLSearchParams(c.calls[0].body);
+  assert.equal(sent.get("code"), "abc");
+  assert.equal(sent.get("redirect_uri"), "http://127.0.0.1:8765");
+  assert.equal(JSON.parse(readFileSync(join(dir, "c.json"), "utf8")).refresh_token, "r");
+});

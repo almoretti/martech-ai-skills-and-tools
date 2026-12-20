@@ -131,3 +131,12 @@ test("home shows auth, the account and the resources", async () => {
   assert.match(r.out, /name: Shop/);
   assert.match(r.out, /resources\[44\]/);
 });
+
+test("auth login --manual prints a sign-in link for another device; --code without a code is a usage error", async () => {
+  const base = ["auth", "login", "--client-id", "id.apps.googleusercontent.com", "--client-secret", "s"];
+  const m = await run([...base, "--manual"]);
+  assert.match(m.out, /redirect_uri=http%3A%2F%2F127\.0\.0\.1%3A8765/);
+  assert.match(m.out, /auth%2Fcontent/);
+  const c = await run([...base, "--code", "http://127.0.0.1:8765/?error=access_denied"]);
+  assert.equal(c.code, 2);
+});

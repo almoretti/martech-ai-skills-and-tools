@@ -36,6 +36,10 @@ Same as `google-ads-cli`, so existing setups keep working. The first source foun
 google-ads-axi auth login --developer-token <t> --client-id <id> --client-secret <s> [--login-customer-id <mcc>]
 ```
 
+No browser on this machine (SSH, a server, a remote session)? Add `--manual` to print a sign-in link to open on any
+device; after signing in, the page fails to load `127.0.0.1` (expected). Run the same command with
+`--code "<the URL from the address bar>"` instead of `--manual` to finish.
+
 The developer token comes from the API Center of a manager account (https://ads.google.com/aw/apicenter); the OAuth
 client is a Desktop app in Google Cloud with the Google Ads API enabled. Service accounts are not supported by Google
 Ads. For accounts under a manager, set `GOOGLE_ADS_LOGIN_CUSTOMER_ID` (or `login_customer_id` in the file).

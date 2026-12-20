@@ -146,7 +146,12 @@ export async function login({ env, fetchImpl, flags }) {
   }
   const port = Number(flags.port ?? 0);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new AxiError("--port must be 0-65535", "VALIDATION_ERROR", ["0 picks a free port"]);
-  const tokens = await authorize(clientId, clientSecret, { port, browser: !flags["no-browser"], fetchImpl });
+  let tokens;
+  if (flags.manual || flags.code) {
+    const step = await manualStep({ clientId, clientSecret, flags, fetchImpl });
+    if (step.url) return { step: "1 of 2: open this link on any device and sign in", url: step.url, help: ["The browser then fails to open 127.0.0.1: that is expected. Copy the URL from its address bar and run `google-ads-axi auth login --code \"<that url>\"`"] };
+    tokens = step.tokens;
+  } else tokens = await authorize(clientId, clientSecret, { port, browser: !flags["no-browser"], fetchImpl });
   const creds = {
     ...existing,
     developer_token: developerToken,
@@ -157,6 +162,38 @@ export async function login({ env, fetchImpl, flags }) {
   };
   saveCredentials(path, creds);
   return { auth: "logged in", saved: path, login_customer_id: creds.login_customer_id ?? "none", help: ["Run `google-ads-axi customers` to list the accounts this login can read"] };
+}
+
+const MANUAL_REDIRECT = "http://127.0.0.1:8765";
+
+const authUrl = (clientId, redirectUri) =>
+  "https://accounts.google.com/o/oauth2/v2/auth" +
+  `?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}` +
+  `&response_type=code&scope=${encodeURIComponent(SCOPE)}&access_type=offline&prompt=consent`;
+
+async function exchange({ clientId, clientSecret, code, redirectUri, fetchImpl }) {
+  const tokenRes = await fetchImpl(TOKEN_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ code, client_id: clientId, client_secret: clientSecret, redirect_uri: redirectUri, grant_type: "authorization_code" }).toString(),
+  });
+  const data = JSON.parse(await tokenRes.text());
+  if (!tokenRes.ok) {
+    const msg = data.error_description || data.error || `HTTP ${tokenRes.status}`;
+    throw new AxiError(`token exchange failed: ${msg}`, "AUTH_ERROR", ["Check the client id and secret, then retry"]);
+  }
+  return { access_token: data.access_token, refresh_token: data.refresh_token, token_expiry: new Date(Date.now() + data.expires_in * 1000).toISOString() };
+}
+
+// Two-step sign-in for a machine without a browser: --manual prints the link; after signing in on any device the
+// browser fails to load 127.0.0.1 (expected) and --code takes the URL from its address bar.
+async function manualStep({ clientId, clientSecret, flags, fetchImpl }) {
+  if (flags.manual) return { url: authUrl(clientId, MANUAL_REDIRECT) };
+  const pasted = String(flags.code);
+  const isUrl = /^https?:/.test(pasted);
+  const code = isUrl ? new URL(pasted).searchParams.get("code") : pasted;
+  if (!code) throw new AxiError("no authorization code in --code", "VALIDATION_ERROR", ["Paste the whole URL from the address bar after signing in"]);
+  return { tokens: await exchange({ clientId, clientSecret, code, redirectUri: isUrl ? new URL(pasted).origin : MANUAL_REDIRECT, fetchImpl }) };
 }
 
 function authorize(clientId, clientSecret, { port, browser, fetchImpl }) {
@@ -185,32 +222,12 @@ function authorize(clientId, clientSecret, { port, browser, fetchImpl }) {
           page(res, "Authorization denied.");
           return finish(() => reject(new AxiError(`authorization denied: ${error}`, "AUTH_ERROR", ["Run `google-ads-axi auth login` again and approve access"])));
         }
-        const redirectUri = `http://127.0.0.1:${server.address().port}`;
-        const tokenRes = await fetchImpl(TOKEN_URL, {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: new URLSearchParams({
-            code: url.searchParams.get("code"),
-            client_id: clientId,
-            client_secret: clientSecret,
-            redirect_uri: redirectUri,
-            grant_type: "authorization_code",
-          }).toString(),
+        const tokens = await exchange({ clientId, clientSecret, code: url.searchParams.get("code"), redirectUri: `http://127.0.0.1:${server.address().port}`, fetchImpl }).catch((err) => {
+          page(res, "Token exchange failed.", err.message);
+          throw err;
         });
-        const data = JSON.parse(await tokenRes.text());
-        if (!tokenRes.ok) {
-          const msg = data.error_description || data.error || `HTTP ${tokenRes.status}`;
-          page(res, "Token exchange failed.", msg);
-          return finish(() => reject(new AxiError(`token exchange failed: ${msg}`, "AUTH_ERROR", ["Check the client id and secret, then retry"])));
-        }
         page(res, "Authorization successful!");
-        finish(() =>
-          resolve({
-            access_token: data.access_token,
-            refresh_token: data.refresh_token,
-            token_expiry: new Date(Date.now() + data.expires_in * 1000).toISOString(),
-          }),
-        );
+        finish(() => resolve(tokens));
       } catch (err) {
         try {
           res.writeHead(500);
@@ -221,13 +238,9 @@ function authorize(clientId, clientSecret, { port, browser, fetchImpl }) {
     });
     server.on("error", (err) => finish(() => reject(new AxiError(`cannot listen on port ${port}: ${err.message}`, "AUTH_ERROR", ["Pass --port 0 to pick a free port"]))));
     server.listen(port, "127.0.0.1", () => {
-      const redirectUri = `http://127.0.0.1:${server.address().port}`;
-      const authUrl =
-        "https://accounts.google.com/o/oauth2/v2/auth" +
-        `?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}` +
-        `&response_type=code&scope=${encodeURIComponent(SCOPE)}&access_type=offline&prompt=consent`;
-      process.stderr.write(browser ? `Opening the browser for authorization. If it does not open, visit:\n${authUrl}\n` : `Open this URL in a browser:\n${authUrl}\n`);
-      if (browser) openBrowser(authUrl);
+      const url = authUrl(clientId, `http://127.0.0.1:${server.address().port}`);
+      process.stderr.write(browser ? `Opening the browser for authorization. If it does not open, visit:\n${url}\n` : `Open this URL in a browser:\n${url}\n`);
+      if (browser) openBrowser(url);
     });
     const timer = setTimeout(() => finish(() => reject(new AxiError("authorization timed out after 120 seconds", "AUTH_ERROR", ["Run `google-ads-axi auth login` again"]))), 120_000);
   });

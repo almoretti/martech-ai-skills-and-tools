@@ -423,3 +423,16 @@ test("auth login: browser-free flow exchanges the code on the localhost redirect
   assert.match(out, /auth: saved/);
   assert.doesNotMatch(out, /new|rt\b/);
 });
+
+test("auth login --manual prints a link; --code exchanges the pasted URL's code with the same redirect and saves", async () => {
+  const path = credsFile({});
+  const base = ["auth", "login", "--developer-token", "dt", "--client-id", "cid"];
+  const m = await run([...base, "--manual"], { path });
+  assert.match(m.out, /redirect_uri=http%3A%2F%2Flocalhost%3A8765/);
+  assert.equal(m.calls.length, 0);
+  const c = await run([...base, "--code", "http://localhost:8765/?code=abc&session_state=x"], { path, routes: { "v2.0/token": { access_token: "a", refresh_token: "r", expires_in: 3600 } } });
+  assert.equal(c.code, 0);
+  assert.equal(c.calls[0].body.get("code"), "abc");
+  assert.equal(c.calls[0].body.get("redirect_uri"), "http://localhost:8765");
+  assert.equal(JSON.parse(readFileSync(path, "utf8")).refresh_token, "r");
+});

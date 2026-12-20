@@ -35,6 +35,10 @@ gmc-axi developer-registration register-gcp --yes   # once per GCP project
 gmc-axi                                             # checks access
 ```
 
+No browser on this machine (SSH, a server, a remote session)? Add `--manual` to print a sign-in link to open on any
+device; after signing in, the page fails to load `127.0.0.1` (expected). Run the same command with
+`--code "<the URL from the address bar>"` instead of `--manual` to finish.
+
 The merchant ID comes from `--merchant-id`, `GMC_SUBACCOUNT_ID`, `GMC_ACCOUNT_ID` or the saved login.
 
 ## Use

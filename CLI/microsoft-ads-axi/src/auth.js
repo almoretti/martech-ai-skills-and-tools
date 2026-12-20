@@ -166,7 +166,18 @@ export async function login(opts, { flags = {}, env, fetchImpl }) {
       "Developer token: https://developers.ads.microsoft.com/Account; client ID: an Entra app registration with a Mobile and desktop redirect URI http://localhost",
     ]);
   }
-  const tokens = await authorize({ clientId, clientSecret, tenant, google: provider === "google", port: Number(opts.port ?? 0), browser: !opts["no-browser"], fetchImpl });
+  const oauth = { clientId, clientSecret, tenant, google: provider === "google", fetchImpl };
+  let tokens;
+  // Two-step sign-in for a machine without a browser: --manual prints the link; after signing in on any device the
+  // browser fails to load localhost (expected) and --code takes the URL from its address bar.
+  if (opts.manual) return { url: authUrl(oauth, MANUAL_REDIRECT) };
+  if (opts.code) {
+    const pasted = String(opts.code);
+    const isUrl = /^https?:/.test(pasted);
+    const code = isUrl ? new URL(pasted).searchParams.get("code") : pasted;
+    if (!code) throw new AxiError("no authorization code in --code", "VALIDATION_ERROR", ["Paste the whole URL from the address bar after signing in"]);
+    tokens = await exchange(oauth, code, isUrl ? new URL(pasted).origin : MANUAL_REDIRECT);
+  } else tokens = await authorize({ ...oauth, port: Number(opts.port ?? 0), browser: !opts["no-browser"] });
   const creds = {
     ...existing,
     developer_token: developerToken,
@@ -179,7 +190,29 @@ export async function login(opts, { flags = {}, env, fetchImpl }) {
     ...tokens,
   };
   saveCredentials(path, creds);
-  return path;
+  return { path };
+}
+
+const MANUAL_REDIRECT = "http://localhost:8765";
+
+function authUrl({ clientId, tenant, google }, redirect) {
+  const r = encodeURIComponent(redirect);
+  return google
+    ? `${GOOGLE_AUTH_URL}?client_id=${encodeURIComponent(clientId)}&redirect_uri=${r}&response_type=code&scope=${encodeURIComponent(GOOGLE_SCOPE)}&access_type=offline&prompt=consent`
+    : `https://login.microsoftonline.com/${encodeURIComponent(tenant)}/oauth2/v2.0/authorize?client_id=${encodeURIComponent(clientId)}&redirect_uri=${r}&response_type=code&response_mode=query&scope=${encodeURIComponent(OAUTH_SCOPE)}&prompt=select_account`;
+}
+
+async function exchange({ clientId, clientSecret, tenant, google, fetchImpl }, code, redirectUri) {
+  const params = new URLSearchParams({ code, client_id: clientId, redirect_uri: redirectUri, grant_type: "authorization_code" });
+  if (!google) params.set("scope", OAUTH_SCOPE);
+  if (clientSecret) params.set("client_secret", clientSecret);
+  const tokenRes = await fetchImpl(google ? GOOGLE_TOKEN_URL : tokenEndpoint(tenant), { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: params });
+  const data = await tokenRes.json();
+  if (!tokenRes.ok) {
+    const msg = data.error_description || data.error || `HTTP ${tokenRes.status}`;
+    throw new AxiError(`token exchange failed: ${msg}`, "AUTH_REQUIRED", ["Check the client ID, secret and redirect URI http://localhost"]);
+  }
+  return { access_token: data.access_token, refresh_token: data.refresh_token, token_expiry: new Date(Date.now() + Number(data.expires_in) * 1000).toISOString() };
 }
 
 function authorize({ clientId, clientSecret, tenant, google, port, browser, fetchImpl }) {
@@ -212,30 +245,12 @@ function authorize({ clientId, clientSecret, tenant, google, port, browser, fetc
           finish(() => reject(new AxiError(`authorization denied: ${error} ${desc}`.trim(), "AUTH_REQUIRED", ["Retry and approve the consent screen"])));
           return;
         }
-        const redirectUri = `http://localhost:${server.address().port}`;
-        const params = new URLSearchParams({ code: url.searchParams.get("code"), client_id: clientId, redirect_uri: redirectUri, grant_type: "authorization_code" });
-        if (!google) params.set("scope", OAUTH_SCOPE);
-        if (clientSecret) params.set("client_secret", clientSecret);
-        const tokenRes = await fetchImpl(google ? GOOGLE_TOKEN_URL : tokenEndpoint(tenant), {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: params,
+        const tokens = await exchange({ clientId, clientSecret, tenant, google, fetchImpl }, url.searchParams.get("code"), `http://localhost:${server.address().port}`).catch((err) => {
+          page(res, "Token exchange failed.", err.message);
+          throw err;
         });
-        const data = await tokenRes.json();
-        if (!tokenRes.ok) {
-          const msg = data.error_description || data.error || `HTTP ${tokenRes.status}`;
-          page(res, "Token exchange failed.", msg);
-          finish(() => reject(new AxiError(`token exchange failed: ${msg}`, "AUTH_REQUIRED", ["Check the client ID, secret and redirect URI http://localhost"])));
-          return;
-        }
         page(res, "Authorization successful!");
-        finish(() =>
-          resolve({
-            access_token: data.access_token,
-            refresh_token: data.refresh_token,
-            token_expiry: new Date(Date.now() + Number(data.expires_in) * 1000).toISOString(),
-          }),
-        );
+        finish(() => resolve(tokens));
       } catch (err) {
         try {
           res.writeHead(500);
@@ -245,12 +260,9 @@ function authorize({ clientId, clientSecret, tenant, google, port, browser, fetc
       }
     });
     server.listen(port, "127.0.0.1", () => {
-      const redirectUri = encodeURIComponent(`http://localhost:${server.address().port}`);
-      const authUrl = google
-        ? `${GOOGLE_AUTH_URL}?client_id=${encodeURIComponent(clientId)}&redirect_uri=${redirectUri}&response_type=code&scope=${encodeURIComponent(GOOGLE_SCOPE)}&access_type=offline&prompt=consent`
-        : `https://login.microsoftonline.com/${encodeURIComponent(tenant)}/oauth2/v2.0/authorize?client_id=${encodeURIComponent(clientId)}&redirect_uri=${redirectUri}&response_type=code&response_mode=query&scope=${encodeURIComponent(OAUTH_SCOPE)}&prompt=select_account`;
-      process.stderr.write(`${browser ? "Opening the browser for authorization. If it does not open, visit" : "Open this URL in a browser"}:\n${authUrl}\n`);
-      if (browser) openBrowser(authUrl);
+      const url = authUrl({ clientId, tenant, google }, `http://localhost:${server.address().port}`);
+      process.stderr.write(`${browser ? "Opening the browser for authorization. If it does not open, visit" : "Open this URL in a browser"}:\n${url}\n`);
+      if (browser) openBrowser(url);
     });
     timer = setTimeout(() => finish(() => reject(new AxiError("authorization timed out after 180 seconds", "AUTH_REQUIRED", ["Run the login again and finish it in the browser within 3 minutes"]))), 180_000);
   });

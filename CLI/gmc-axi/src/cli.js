@@ -14,6 +14,7 @@ const BIN = "gmc-axi";
 const DEFAULT_LIMIT = 100;
 const TRUNCATE = 500;
 const RETRYABLE = new Set([429, 500, 502, 503, 504]);
+const MANUAL_REDIRECT = "http://127.0.0.1:8765";
 const CONFIG_PATH = (env) => join(env.GMC_CONFIG_DIR || join(homedir(), ".config", "gmc-cli"), "credentials.json"); // shared with gmc-cli
 const LOCAL_FLAGS = {
   "merchant-id": "Merchant Center account ID (else GMC_SUBACCOUNT_ID, GMC_ACCOUNT_ID, the saved login)",
@@ -444,8 +445,8 @@ async function reportOutput(ctx, flags, query, name) {
 async function authCommand(args, ctx) {
   const [sub, ...rest] = args;
   if (sub === "login") {
-    if (rest.includes("--help")) return { command: "auth login", description: "Browser OAuth (Desktop-app client) saved to ~/.config/gmc-cli/credentials.json, shared with gmc-cli", usage: `${BIN} auth login --client-id <id> --client-secret <secret> [--merchant-id <id>]` };
-    const { flags } = parseArgs(rest, { "client-id": "string", "client-secret": "string", "merchant-id": "string" }, "auth login");
+    if (rest.includes("--help")) return { command: "auth login", description: "Browser OAuth (Desktop-app client) saved to ~/.config/gmc-cli/credentials.json, shared with gmc-cli", usage: `${BIN} auth login --client-id <id> --client-secret <secret> [--merchant-id <id>] [--manual | --code <url>]`, flags: { "--manual": "no browser on this machine: print a sign-in link to open on any device (step 1 of 2)", "--code": "step 2: the URL the browser landed on after --manual (or just its code)" } };
+    const { flags } = parseArgs(rest, { "client-id": "string", "client-secret": "string", "merchant-id": "string", manual: "boolean", code: "string" }, "auth login");
     return login(ctx.env, flags);
   }
   if (sub === "status" || !sub) return authStatus(ctx);
@@ -484,6 +485,23 @@ async function login(env, flags) {
     ]);
   }
   const { OAuth2Client } = await import("google-auth-library");
+  // Two-step sign-in for a machine without a browser: --manual prints the link; after signing in on any device the
+  // browser fails to load 127.0.0.1 (expected) and --code takes the URL from its address bar.
+  if (flags.manual || flags.code) {
+    const pasted = String(flags.code ?? "");
+    const isUrl = /^https?:/.test(pasted);
+    const client = new OAuth2Client(clientId, clientSecret, isUrl ? new URL(pasted).origin : MANUAL_REDIRECT);
+    if (flags.manual) {
+      return {
+        step: "1 of 2: open this link on any device and sign in",
+        url: client.generateAuthUrl({ access_type: "offline", prompt: "consent", scope: [SCOPE] }),
+        help: [`The browser then fails to open 127.0.0.1: that is expected. Copy the URL from its address bar and run \`${BIN} auth login --code "<that url>"\``],
+      };
+    }
+    const code = isUrl ? new URL(pasted).searchParams.get("code") : pasted;
+    if (!code) throw new AxiError("no authorization code in --code", "VALIDATION_ERROR", ["Paste the whole URL from the address bar after signing in"]);
+    return saveLogin(env, flags, saved, clientId, clientSecret, (await client.getToken(code)).tokens);
+  }
   const http = await import("node:http");
   const { exec } = await import("node:child_process");
   const server = http.createServer();
@@ -503,7 +521,10 @@ async function login(env, flags) {
       q.get("code") ? resolve(q.get("code")) : reject(new AxiError(`sign-in failed: ${q.get("error") ?? "no code"}`, "AUTH_ERROR"));
     });
   }).finally(() => server.close());
-  const { tokens } = await client.getToken(code);
+  return saveLogin(env, flags, saved, clientId, clientSecret, (await client.getToken(code)).tokens);
+}
+
+function saveLogin(env, flags, saved, clientId, clientSecret, tokens) {
   if (!tokens.refresh_token) throw new AxiError("Google returned no refresh token", "AUTH_ERROR", ["Remove the app's access at https://myaccount.google.com/permissions and log in again"]);
   const data = { type: "authorized_user", client_id: clientId, client_secret: clientSecret, refresh_token: tokens.refresh_token, token_uri: "https://oauth2.googleapis.com/token", scopes: [SCOPE] };
   const merchant = flags["merchant-id"] || saved.merchant_id || saved.account_id;

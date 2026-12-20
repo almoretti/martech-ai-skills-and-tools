@@ -935,6 +935,8 @@ const AUTH_LOGIN_FLAGS = {
   "account-id": { desc: "Default ad account ID to save" },
   port: { desc: "Local redirect port (0 = any free port)", def: 0 },
   "no-browser": { desc: "Print the sign-in URL instead of opening a browser", bool: true },
+  manual: { desc: "No browser on this machine: print a sign-in link to open on any device (step 1 of 2)", bool: true },
+  code: { desc: "Step 2: the URL the browser landed on after --manual (or just its code)" },
 };
 
 async function authCommand(args, ctx) {
@@ -958,8 +960,9 @@ async function authCommand(args, ctx) {
       };
     }
     const { flags } = parse("auth login", spec, rest);
-    const path = await login(flags, { flags, env: ctx.env, fetchImpl: ctx.fetchImpl });
-    return { auth: "saved", path, identity_provider: flags["identity-provider"], help: [`Run \`${BIN}\` to see your accounts`] };
+    const done = await login(flags, { flags, env: ctx.env, fetchImpl: ctx.fetchImpl });
+    if (done.url) return { step: "1 of 2: open this link on any device and sign in", url: done.url, help: [`The browser then fails to open localhost: that is expected. Copy the URL from its address bar and run \`${BIN} auth login --code "<that url>"\``] };
+    return { auth: "saved", path: done.path, identity_provider: flags["identity-provider"], help: [`Run \`${BIN}\` to see your accounts`] };
   }
   throw usageError(`unknown auth subcommand \`${sub}\``, [`Use \`${BIN} auth login\` or \`${BIN} auth status\``]);
 }
