@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Joins Google Ads search terms with Search Console queries over the same dates and prints one JSON document.
-// No dependencies; reads through the google-ads-axi and gsc-axi CLIs, which hold the credentials.
+// No dependencies; reads through the google-ads-axi and gsec-axi CLIs, which hold the credentials.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { delimiter, join } from "node:path";
@@ -10,7 +10,7 @@ import { parseArgs } from "node:util";
 const REPO = "https://github.com/almoretti/martech-ai-skills-and-tools";
 const LAG_DAYS = 3; // Search Console's final data trails by about three days
 const TOP_POSITION = 3;
-// `mark` is a line of the CLI's own --help: the npm package named gsc-axi is another project with the same command name.
+// `mark` is a line of the CLI's own --help: it tells ours from another tool with the same command name.
 // `text` and `numbers` are the columns read from its rows.
 const CLIS = {
   "google-ads-axi": {
@@ -18,9 +18,8 @@ const CLIS = {
     text: "search_term",
     numbers: ["cost", "conversions", "clicks", "impressions"],
   },
-  "gsc-axi": {
-    mark: "usage: gsc-axi <command> <site>",
-    wrong: "The npm package named gsc-axi is an unrelated project: remove it with `npm uninstall -g gsc-axi`, then install ours:",
+  "gsec-axi": {
+    mark: "usage: gsec-axi <command> <site>",
     text: "query",
     numbers: ["clicks", "impressions", "position"],
   },
@@ -33,7 +32,7 @@ const HELP = `usage: node overlap.mjs --customer <google-ads-customer-id> --site
   --country        ISO-3 code, e.g. gbr: limits Search Console only, to match the countries the ads target
   --brand          regular expression, any case: labels each query brand true or false, and adds brand and non-brand sums
   --top            rows to print per group (default 25); sums always cover the whole group
-needs google-ads-axi and gsc-axi from ${REPO}, both signed in
+needs google-ads-axi and gsec-axi from ${REPO}, both signed in
 `;
 
 class Stop extends Error {
@@ -76,9 +75,9 @@ function run(name, args, stderr = "inherit") {
 }
 
 function checkCli(name) {
-  const { mark, wrong } = CLIS[name];
+  const { mark } = CLIS[name];
   const help = run(name, ["--help"], "ignore").stdout;
-  if (!help.includes(mark)) throw new Stop(`the ${name} on the PATH is not the one this skill needs`, [...(wrong ? [wrong] : []), ...installSteps(name)]);
+  if (!help.includes(mark)) throw new Stop(`the ${name} on the PATH is not the one this skill needs`, installSteps(name));
   if (!help.includes("--json")) throw new Stop(`${name} is too old: it has no --json`, ["Update it from the repository:", ...installSteps(name)]);
 }
 
@@ -252,7 +251,7 @@ function main(argv) {
   Object.keys(CLIS).forEach(checkCli);
   const shared = ["--start", o.start, "--end", o.end, "--limit", String(o.limit)];
   const ads = read("google-ads-axi", ["search-terms", o.customer, ...shared, "--full", "--fields", "search_term_view.search_term,metrics.impressions,metrics.clicks,metrics.cost_micros,metrics.conversions"]);
-  const gsc = read("gsc-axi", ["top-queries", o.site, ...shared, ...(o.country ? ["--filter", `country equals ${o.country}`] : [])]);
+  const gsc = read("gsec-axi", ["top-queries", o.site, ...shared, ...(o.country ? ["--filter", `country equals ${o.country}`] : [])]);
   return `${JSON.stringify({
     start: o.start,
     end: o.end,

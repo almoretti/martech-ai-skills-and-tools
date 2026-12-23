@@ -80,7 +80,7 @@ google-ads-axi search-terms 1234567890 --limit 1000 --json
 `rows` is always an array (empty when nothing matched, with the reason in `message`; one item for `campaign`, `ad` and
 the other single-item reports), `count` is its length, `more` is true when rows exist beyond the limit and `total` is
 how many match. Long text is cut as in TOON: add `--full` when a script needs whole values. Errors are
-`{ "error", "code", "help" }` with the same exit codes. `gsc-axi --json` has the same shape, without `total`.
+`{ "error", "code", "help" }` with the same exit codes. `gsec-axi --json` has the same shape, without `total`.
 
 ## Agent skill
 

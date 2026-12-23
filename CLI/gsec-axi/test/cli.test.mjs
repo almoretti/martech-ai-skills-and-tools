@@ -154,7 +154,7 @@ test("API errors keep Google's message and suggest the fix", async () => {
   const r = await run(["top-queries", "sc-domain:example.com"], { status: 403 });
   assert.equal(r.code, 1);
   assert.match(r.out, /Search Console API 403: nope/);
-  assert.match(r.out, /gsc-axi sites/);
+  assert.match(r.out, /gsec-axi sites/);
 });
 
 test("home lists the properties", async () => {
@@ -204,7 +204,7 @@ test("--json errors are JSON with the usual exit codes", async () => {
   const e = JSON.parse(api.out);
   assert.equal(e.code, "HTTP_403");
   assert.match(e.error, /nope/);
-  assert.match(e.help[0], /gsc-axi sites/);
+  assert.match(e.help[0], /gsec-axi sites/);
 });
 
 test("update prints the repository steps and never asks npm", async (t) => {
@@ -212,7 +212,7 @@ test("update prints the repository steps and never asks npm", async (t) => {
   for (const flags of [[], ["--check"], ["--help"]]) {
     const r = await run(["update", ...flags]);
     assert.equal(r.code, 0);
-    assert.match(r.out, /`git pull`[\s\S]*CLI\/gsc-axi: `npm install`/);
+    assert.match(r.out, /`git pull`[\s\S]*CLI\/gsec-axi: `npm install`/);
     assert.equal(r.calls.length, 0);
   }
   assert.match(JSON.parse((await run(["update", "--json"])).out).steps[0], /git pull/);

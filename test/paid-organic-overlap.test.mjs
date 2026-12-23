@@ -12,7 +12,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const SCRIPT = join(root, "skills/paid-organic-overlap/scripts/overlap.mjs");
 const HELP = {
   "google-ads-axi": "usage: google-ads-axi <command> <customer-id> [<id>…]\nreport flags: --json\n",
-  "gsc-axi": "usage: gsc-axi <command> <site> [args]\njson: --json on the performance commands\n",
+  "gsec-axi": "usage: gsec-axi <command> <site> [args]\njson: --json on the performance commands\n",
 };
 const ad = (search_term, cost, conversions, clicks, impressions = 100) => ({ search_term, impressions, clicks, cost, conversions });
 const seo = (query, clicks, impressions, position) => ({ query, clicks, impressions, ctr: "1%", position });
@@ -41,7 +41,7 @@ else { process.stdout.write(${JSON.stringify(JSON.stringify(doc))}); process.exi
   return { ...r, calls: calls.filter((c) => !c.includes("--help")), doc: r.status === 0 ? JSON.parse(r.stdout) : undefined };
 }
 const shim = (name) => `@ECHO off\r\nSETLOCAL\r\n"%_prog%"  "%dp0%\\node_modules\\${name}\\cli.js" %*\r\n`;
-const both = (ads, gsc) => ({ "google-ads-axi": { doc: ads }, "gsc-axi": { doc: gsc } });
+const both = (ads, gsc) => ({ "google-ads-axi": { doc: ads }, "gsec-axi": { doc: gsc } });
 const flag = (call, name) => call[call.indexOf(name) + 1];
 
 test("joins on the normalised query into four groups and sums duplicates", () => {
@@ -68,7 +68,7 @@ test("joins on the normalised query into four groups and sums duplicates", () =>
 
 test("both sides get the same explicit dates and limit; the default range ends 3 days ago", () => {
   const { calls, doc } = run(both(adsDoc([ad("a", 1, 0, 1)]), gscDoc([seo("a", 1, 1, 1)])));
-  assert.deepEqual(calls.map((c) => c.slice(0, 3)), [["google-ads-axi", "search-terms", "1234567890"], ["gsc-axi", "top-queries", "example.com"]]);
+  assert.deepEqual(calls.map((c) => c.slice(0, 3)), [["google-ads-axi", "search-terms", "1234567890"], ["gsec-axi", "top-queries", "example.com"]]);
   for (const name of ["--start", "--end", "--limit"]) assert.equal(flag(calls[0], name), flag(calls[1], name));
   assert.equal(flag(calls[0], "--end"), doc.end);
   assert.equal(Math.round((Date.now() - Date.parse(doc.end)) / 864e5 - 0.5), 3);
@@ -79,7 +79,7 @@ test("explicit recent dates reach both CLIs and warn that Search Console trails"
   const day = (ago) => new Date(Date.now() - ago * 864e5).toISOString().slice(0, 10);
   const [start, end] = [day(6), day(0)];
   const { calls, doc } = run(both(adsDoc([ad("a", 1, 0, 1)]), gscDoc([seo("a", 1, 1, 1)])), ["--start", start, "--end", end]);
-  assert.deepEqual(calls.map((c) => [c[0], flag(c, "--start"), flag(c, "--end")]), [["google-ads-axi", start, end], ["gsc-axi", start, end]]);
+  assert.deepEqual(calls.map((c) => [c[0], flag(c, "--start"), flag(c, "--end")]), [["google-ads-axi", start, end], ["gsec-axi", start, end]]);
   assert.equal(doc.warnings.length, 1);
   assert.match(doc.warnings[0], /final data up to about .* fewer days than Google Ads/);
 });
@@ -138,8 +138,8 @@ test("stops when a row lacks a column or a number is not finite", () => {
     [[goodAd, { ...goodAd, cost: undefined }], [goodSeo], /google-ads-axi: column cost is missing in row 2/],
     [[{ ...goodAd, search_term: undefined }], [goodSeo], /google-ads-axi: column search_term is missing in row 1/],
     [[{ ...goodAd, conversions: "1.5" }], [goodSeo], /google-ads-axi: column conversions is not a finite number in row 1/],
-    [[goodAd], [{ ...goodSeo, position: null }], /gsc-axi: column position is not a finite number in row 1/],
-    [[goodAd], [{ ...goodSeo, query: null }], /gsc-axi: column query is not text in row 1/],
+    [[goodAd], [{ ...goodSeo, position: null }], /gsec-axi: column position is not a finite number in row 1/],
+    [[goodAd], [{ ...goodSeo, query: null }], /gsec-axi: column query is not text in row 1/],
   ];
   for (const [ads, gsc, message] of cases) {
     const r = run(both(adsDoc(ads), gscDoc(gsc)));
@@ -170,10 +170,10 @@ test("warns for each side that was cut off, and sums cover rows that --top hides
 test("stops before any data call when a CLI is missing, is another project's or has no --json", () => {
   const ok = both(adsDoc([]), gscDoc([]));
   const cases = [
-    [{ "google-ads-axi": ok["google-ads-axi"] }, /gsc-axi is not installed[\s\S]*CLI\/gsc-axi && npm install && npm link/],
-    [{ "gsc-axi": ok["gsc-axi"] }, /google-ads-axi is not installed[\s\S]*CLI\/google-ads-axi && npm install/],
-    [{ ...ok, "gsc-axi": { help: "usage: gsc-axi [command] [args] [flags]\n  sc-domain:example.com --json\n" } }, /not the one this skill needs[\s\S]*npm uninstall -g gsc-axi[\s\S]*CLI\/gsc-axi/],
-    [{ ...ok, "gsc-axi": { help: "usage: gsc-axi <command> <site>\n" } }, /too old: it has no --json/],
+    [{ "google-ads-axi": ok["google-ads-axi"] }, /gsec-axi is not installed[\s\S]*CLI\/gsec-axi && npm install && npm link/],
+    [{ "gsec-axi": ok["gsec-axi"] }, /google-ads-axi is not installed[\s\S]*CLI\/google-ads-axi && npm install/],
+    [{ ...ok, "gsec-axi": { help: "usage: gsec-axi [command] [args] [flags]\n  sc-domain:example.com --json\n" } }, /not the one this skill needs[\s\S]*CLI\/gsec-axi/],
+    [{ ...ok, "gsec-axi": { help: "usage: gsec-axi <command> <site>\n" } }, /too old: it has no --json/],
   ];
   for (const [clis, message] of cases) {
     const r = run(clis);
@@ -185,9 +185,9 @@ test("stops before any data call when a CLI is missing, is another project's or 
 });
 
 test("a CLI's own error and help reach the user; bad flags exit 2 without a data call", () => {
-  const r = run({ ...both(adsDoc([]), {}), "gsc-axi": { doc: { error: "no usable Google credentials", code: "AUTH_ERROR", help: ["Run `gsc-axi auth login`"] }, code: 1 } });
+  const r = run({ ...both(adsDoc([]), {}), "gsec-axi": { doc: { error: "no usable Google credentials", code: "AUTH_ERROR", help: ["Run `gsec-axi auth login`"] }, code: 1 } });
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /gsc-axi: no usable Google credentials\n {2}Run `gsc-axi auth login`/);
+  assert.match(r.stderr, /gsec-axi: no usable Google credentials\n {2}Run `gsec-axi auth login`/);
   for (const bad of [["--start", "2026-02-31"], ["--country", "gb"], ["--limit", "0"], ["--brand", "("], ["--nope"]]) {
     const b = run(both(adsDoc([]), gscDoc([])), bad);
     assert.equal(b.status, 2, bad.join(" "));
@@ -197,15 +197,15 @@ test("a CLI's own error and help reach the user; bad flags exit 2 without a data
 
 test("on Windows the script's path is read from npm's .cmd shim, and any other shim is refused", () => {
   const dir = mkdtempSync(join(tmpdir(), "shim-"));
-  assert.equal(scriptFromShim(dir, "gsc-axi"), undefined);
-  writeFileSync(join(dir, "gsc-axi.cmd"), shim("gsc-axi"));
-  assert.equal(scriptFromShim(dir, "gsc-axi"), join(dir, "node_modules", "gsc-axi", "cli.js"));
-  writeFileSync(join(dir, "gsc-axi.cmd"), "@volta run %~n0 %*\r\n");
-  assert.throws(() => scriptFromShim(dir, "gsc-axi"), /not a shim made by npm/);
+  assert.equal(scriptFromShim(dir, "gsec-axi"), undefined);
+  writeFileSync(join(dir, "gsec-axi.cmd"), shim("gsec-axi"));
+  assert.equal(scriptFromShim(dir, "gsec-axi"), join(dir, "node_modules", "gsec-axi", "cli.js"));
+  writeFileSync(join(dir, "gsec-axi.cmd"), "@volta run %~n0 %*\r\n");
+  assert.throws(() => scriptFromShim(dir, "gsec-axi"), /not a shim made by npm/);
 });
 
 test("the --help text the skill looks for is still in the CLIs", () => {
-  for (const [name, form] of [["google-ads-axi", "<command> <customer-id>"], ["gsc-axi", "<command> <site>"]]) {
+  for (const [name, form] of [["google-ads-axi", "<command> <customer-id>"], ["gsec-axi", "<command> <site>"]]) {
     const src = readFileSync(join(root, "CLI", name, "src/cli.js"), "utf8");
     assert.ok(src.includes(`const BIN = "${name}"`) && src.includes(`TOP_HELP = \`usage: \${BIN} ${form}`), name);
   }

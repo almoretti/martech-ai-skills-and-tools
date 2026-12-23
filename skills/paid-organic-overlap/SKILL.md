@@ -6,7 +6,7 @@ description: >-
   position, with cost, conversions and clicks. Use WHENEVER the user asks about paid and organic
   overlap, "are we paying for clicks we'd get anyway", "should we bid on our brand", SEO vs PPC
   cannibalization, which keywords to test turning ads down on, or which organic queries have no
-  ads. Needs the google-ads-axi and gsc-axi CLIs, both signed in.
+  ads. Needs the google-ads-axi and gsec-axi CLIs, both signed in.
 ---
 
 # Paid and organic overlap
@@ -20,21 +20,20 @@ This skill needs two CLIs from this repository, **both installed and both signed
 | CLI | Signed in to |
 |---|---|
 | `google-ads-axi` | a Google login (and developer token) that can read the Ads account |
-| `gsc-axi` | a Google login that can read the site's Search Console property |
+| `gsec-axi` | a Google login that can read the site's Search Console property |
 
 ```bash
 git clone https://github.com/almoretti/martech-ai-skills-and-tools
 cd martech-ai-skills-and-tools/CLI/google-ads-axi && npm install && npm link
-cd ../gsc-axi && npm install && npm link
+cd ../gsec-axi && npm install && npm link
 ```
 
-> **Do not run `npm install -g gsc-axi` or `npx gsc-axi`.** The npm package named `gsc-axi` is an unrelated project with
-> the same command name. If it is installed, run `npm uninstall -g gsc-axi`, then the steps above. To update either CLI,
-> `git pull` in the clone, then `npm install` in the CLI's folder. Their `update` command only prints these steps; if a
-> CLI's `--help` lists `update` under `built-in`, that copy is older and its `update` asks npm: `git pull` instead.
+> **Install both from this repository only.** Neither is published on npm. `gsec-axi` was called `gsc-axi` until December
+> 2026; the npm package named `gsc-axi` is an unrelated project. To update either CLI, `git pull` in the clone, then
+> `npm install` in the CLI's folder.
 
 Signing in is the user's step, because it opens a browser: `google-ads-axi auth login --help` and
-`gsc-axi auth login --help`, or the README in each CLI's folder. Never print credentials.
+`gsec-axi auth login --help`, or the README in each CLI's folder. Never print credentials.
 
 The script checks that both CLIs are present and are the right ones before it reads any data. If it stops, show the
 user its steps; don't work around it with another tool.
@@ -42,7 +41,7 @@ user its steps; don't work around it with another tool.
 ## Inputs to confirm
 
 1. **Google Ads customer id** (`google-ads-axi customers --details` lists them) and **Search Console property**
-   (`gsc-axi sites`). They must be the same business: the property should be the site the ads lead to.
+   (`gsec-axi sites`). They must be the same business: the property should be the site the ads lead to.
 2. **Countries the campaigns target.** If it is one country, pass `--country` (ISO-3, e.g. `gbr`). If it is several but not all, say
    in the report that positions are not like for like.
 3. **Brand names** (optional): a regular expression for `--brand`. Report the two sums it adds to

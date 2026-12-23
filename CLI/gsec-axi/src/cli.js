@@ -1,4 +1,4 @@
-// gsc-axi: an AXI for the Google Search Console API: performance (Search Analytics) with ready-made SEO reports,
+// gsec-axi: an AXI for the Google Search Console API: performance (Search Analytics) with ready-made SEO reports,
 // URL inspection, sites and sitemaps. Reads run freely; the few writes (add a site, submit a sitemap) need --yes.
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -7,7 +7,7 @@ import { AxiError, runAxiCli } from "axi-sdk-js";
 import { jsonOptions, rowsDoc, wantsJson } from "./json.js";
 import { VERSION } from "./version.js";
 
-const BIN = "gsc-axi";
+const BIN = "gsec-axi";
 const BASE = "https://searchconsole.googleapis.com";
 const SCOPE_READ = "https://www.googleapis.com/auth/webmasters.readonly";
 const SCOPE_WRITE = "https://www.googleapis.com/auth/webmasters";
