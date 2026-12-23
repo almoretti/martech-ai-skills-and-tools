@@ -73,6 +73,7 @@ All authenticate at runtime and carry no secrets. They are **standard CLIs** —
 | [`microsoft-ads-axi`](CLI/microsoft-ads-axi) | Microsoft Advertising REST v13 (all 48 report types, from the Reporting WSDL) | Node ESM, [AXI](https://axi.md) (TOON output) | `auth login` browser OAuth2 (Google or Entra), token refresh |
 | [`gmc-axi`](CLI/gmc-axi) | Google Merchant API v1 (130 methods from the discovery docs; writes need `--yes`) | Node ESM, [AXI](https://axi.md) (TOON output) | Google OAuth (login, service account or ADC) |
 | [`gsc-axi`](CLI/gsc-axi) | Google Search Console (performance, compare, striking distance, low CTR, cannibalization, URL Inspection, sitemaps) | Node ESM, [AXI](https://axi.md) (TOON output) | Google OAuth (login, service account or ADC) |
+| [`ga4-axi`](CLI/ga4-axi) | Google Analytics 4, read-only (ready-made and custom reports, compare, realtime, field search, property settings) | Node ESM, [AXI](https://axi.md) (TOON output) | Google OAuth (login, service account or ADC) |
 | [`ahrefs-axi`](CLI/ahrefs-axi) | Ahrefs API v3 (143 read endpoints, from the OpenAPI spec) | Node ESM, [AXI](https://axi.md) (TOON output) | `AHREFS_API_KEY` env |
 
 Install dependencies fresh per each tool's own `README.md` (`npm i` / `pnpm i` / Python env) — build
@@ -87,6 +88,7 @@ Some of these tools are derivative works of, or were inspired by, open-source pr
 - **`gmc-cli`** — endpoint conventions mapped out by studying [kiwoongeom/gmc-mcp](https://github.com/kiwoongeom/gmc-mcp) (MIT).
 - **`google-ads-axi`**, **`microsoft-ads-axi`**, **`gmc-axi`** — AXI rebuilds of the three CLIs above (same upstream credits and licences), built on [axi-sdk-js](https://github.com/kunchenguid/axi) (MIT).
 - **`ahrefs-axi`** — inspired by [gxbvc/ahrefs-cli](https://github.com/gxbvc/ahrefs-cli) (command set and names, kept as aliases; no code copied, it has no licence); built on [axi-sdk-js](https://github.com/kunchenguid/axi) (MIT).
+- **`ga4-axi`** — built on [axi-sdk-js](https://github.com/kunchenguid/axi) (MIT).
 
 Upstream licenses are retained in each tool's `LICENSE`/`NOTICE`.
 

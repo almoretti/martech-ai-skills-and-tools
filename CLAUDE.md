@@ -55,6 +55,7 @@ with a bundled skill under its own `skills/` folder. All authenticate at runtime
 | `microsoft-ads-axi` | Microsoft Advertising REST v13, 48 report types (from the Reporting WSDL) | Node ESM + `axi-sdk-js` (AXI, TOON output) | as `microsoft-ads-cli` (same credentials file) |
 | `gmc-axi` | Google Merchant API v1, 130 methods (from the discovery docs), guarded writes | Node ESM + `axi-sdk-js` (AXI, TOON output) | as `gmc-cli` (same credentials file), service account, ADC |
 | `gsc-axi` | Google Search Console: performance reports, derived SEO insights, URL Inspection, sitemaps | Node ESM + `axi-sdk-js` (AXI, TOON output) | Google OAuth (login, service account, ADC) |
+| `ga4-axi` | Google Analytics 4, read-only: ready-made and custom reports, compare, realtime, field search, property settings | Node ESM + `axi-sdk-js` (AXI, TOON output) | Google OAuth (login, service account, ADC) |
 | `ahrefs-axi` | Ahrefs API v3, every read endpoint (generated from the OpenAPI spec) | Node ESM + `axi-sdk-js` (AXI, TOON output) | `AHREFS_API_KEY` env |
 
 Each is a **standard CLI** — no proxy/gateway/broker layer. Build/run per its own README

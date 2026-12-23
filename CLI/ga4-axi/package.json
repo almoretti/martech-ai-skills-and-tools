@@ -1,0 +1,26 @@
+{
+  "name": "ga4-axi",
+  "version": "0.1.0",
+  "description": "Google Analytics 4 AXI for AI agents (and humans): ready-made and custom reports, realtime, field search, property settings; read-only; TOON output",
+  "type": "module",
+  "bin": {
+    "ga4-axi": "bin/ga4-axi.js"
+  },
+  "files": ["bin", "src", "README.md", "NOTICE"],
+  "scripts": {
+    "test": "node --test"
+  },
+  "author": "Alessandro Moretti",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/almoretti/martech-ai-skills-and-tools.git",
+    "directory": "CLI/ga4-axi"
+  },
+  "engines": { "node": ">=20" },
+  "keywords": ["google-analytics", "ga4", "analytics", "web-analytics", "axi", "cli", "ai-agent", "toon"],
+  "dependencies": {
+    "axi-sdk-js": "^0.1.14",
+    "google-auth-library": "^10.0.0"
+  }
+}
