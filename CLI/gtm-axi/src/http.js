@@ -58,7 +58,9 @@ export async function request(ctx, path, query = {}) {
     const { quota, daily, disabled } = refusal(res.status, data.error);
     const waits = quota ? (daily ? [] : QUOTA_WAITS) : [500, 502, 503, 504].includes(res.status) ? SERVER_WAITS : [];
     if (attempt < waits.length) {
-      const wait = Math.min(Number(res.headers?.get?.("retry-after")) || waits[attempt], MAX_WAIT);
+      const asked = Number(res.headers?.get?.("retry-after")) || 0;
+      // a short Retry-After does not outlast the 100 seconds the quota is counted over
+      const wait = Math.min(quota ? Math.max(asked, waits[attempt]) : asked || waits[attempt], MAX_WAIT);
       process.stderr.write(`retry ${attempt + 1}: HTTP ${res.status}${quota ? " (quota)" : ""}, waiting ${wait}s\n`);
       await ctx.sleep(wait * 1000);
       continue;

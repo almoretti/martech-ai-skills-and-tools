@@ -13,8 +13,9 @@ Read-only: it asks for the `tagmanager.readonly` scope and sends only GET reques
 - **`--file <export.json>`** reads a Tag Manager export (Admin, Export Container): no sign-in and no request.
 - **`--json`** on every read command prints one JSON document instead of TOON.
 - **Secrets are hidden**, see below.
-- **Quota**: Google allows 25 requests per 100 seconds and 10,000 a day for a whole Cloud project. Requests go out 4 seconds
-  apart, so most commands take a few seconds. Google reports a used-up quota as a 403, like a refusal: this tool retries the
+- **Quota**: Google allows 25 requests per 100 seconds and 10,000 a day for a whole Cloud project. Requests of one
+  run go out 4 seconds apart, so most commands take a few seconds. Runs know nothing of each other: run commands one after
+  another and expect retries (`retry 1: HTTP 403 (quota), waiting 8s`) when several follow closely. Google reports a used-up quota as a 403, like a refusal: this tool retries the
   first (`QUOTA_EXCEEDED` when it gives up, after two minutes) and not the second (`HTTP_403`).
 
 Left out: zones, folders, destinations, user permissions, and all writes. The clients and transformations of a server container
@@ -75,11 +76,11 @@ Containers often hold API secrets and tokens. Every output, errors included, pas
 `[REDACTED by gtm-axi]`. It recognises them:
 
 - by key (`api_secret`, `accessToken`), at any depth of lists and maps;
-- by the name beside them (`name: X-Api-Key`, `value: …`);
+- by the name beside them (`name: X-Api-Key`, `value: …`), also in rows without keys and in JSON held in a text;
 - by the name of the tag, trigger or variable (a constant called "MP API secret");
-- by their form (Google, Meta, Stripe, AWS, GitHub, Slack and other keys, JWTs, private keys, passwords in URLs).
+- by their form (Google, Meta, Stripe, AWS, GitHub, Slack and other keys, JWTs, private keys, Slack webhooks, passwords and keys in URLs).
 
-An environment's `authorizationCode` is always hidden. Custom HTML, custom JavaScript and template code are left out unless
+A value found by the first two ways is also hidden wherever else it turns up. An environment's `authorizationCode` is always hidden. Custom HTML, custom JavaScript and template code are left out unless
 `--full`. **This cannot catch everything**: a secret with an ordinary name and no known form is shown, so look before sharing
 output, above all with `--full`.
 

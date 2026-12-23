@@ -204,6 +204,15 @@ test("a quota 403 is retried for longer than the quota's 100 seconds, then named
   }
 });
 
+test("Retry-After lengthens a quota wait, never shortens it, and is capped", async () => {
+  const waits = async (after, status = 403) => (await run(["tags", PATH], { status: (u, n) => (n < 3 ? status : 200), error: refuse(status, "rateLimitExceeded"), headers: { "retry-after": after } })).waits;
+  assert.deepEqual(await waits("30"), [30, 30]);
+  assert.deepEqual(await waits("10"), [10, 16]);
+  assert.deepEqual(await waits("1"), [8, 16]);
+  assert.deepEqual(await waits("3600"), [64, 64]);
+  assert.deepEqual(await waits("3600", 503), [64, 64]);
+});
+
 test("an access 403 is not retried and says what to do", async () => {
   const denied = await run(["tags", PATH], { status: 403, error: refuse(403, "insufficientPermissions") });
   assert.equal(denied.code, 1);
@@ -253,6 +262,25 @@ test("a secret learned from the container is hidden in names, notes and errors t
   const auth = await run(["accounts"], { getAuthHeaders: async () => { throw new Error("client_secret=abc refused"); } });
   assert.equal(auth.code, 1);
   assert.doesNotMatch(auth.out, /=abc/);
+});
+
+test("a secret learned from an export is hidden in the notes and names of that export", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "gtm-axi-"));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const file = join(dir, "export.json");
+  const parameter = [{ type: "TEMPLATE", key: "api_secret", value: SECRETS[0] }];
+  writeFileSync(file, JSON.stringify({ containerVersion: { tag: [{ tagId: "1", name: `Relay ${SECRETS[0]}`, type: "x", notes: `uses ${SECRETS[0]}`, parameter }] } }));
+  for (const wanted of ["1", "relay"]) {
+    const { out } = await run(["tag", wanted, "--file", file]);
+    assert.match(out, /Relay \[REDACTED/);
+    assert.ok(!out.includes(SECRETS[0]));
+  }
+});
+
+test("the home view hides secrets in the error it shows", async () => {
+  const { out } = await run([], { status: 400, error: refuse(400, "invalid", "bad value api_secret=abc") });
+  assert.match(out, /bad value api_secret=\[REDACTED/);
+  assert.doesNotMatch(out, /=abc/);
 });
 
 const T = (key, value) => ({ type: "template", key, value });
@@ -305,6 +333,92 @@ test("redaction: values that look like secrets, wherever they are", () => {
     const out = text(code);
     assert.ok(out.includes(REDACTED) && !out.includes("abc"), out);
   }
+});
+
+test("redaction: names that count as secret", () => {
+  for (const name of ["pass", "smtpPass", "consumerKey", "consumerSecret"]) assert.deepEqual(clean({ [name]: "x" }), { [name]: REDACTED });
+  for (const name of ["bypass", "passengers", "enableUrlPassthrough", "consumer"]) assert.deepEqual(clean({ [name]: "x" }), { [name]: "x" });
+});
+
+test("redaction: inside a string that is JSON, which stays JSON", () => {
+  const { text } = createRedactor();
+  for (const [before, after] of [
+    [{ name: "api_secret", value: "abc" }, { name: "api_secret", value: REDACTED }],
+    [{ apiKeys: ["abc", 5], n: 1 }, { apiKeys: [REDACTED, REDACTED], n: 1 }],
+    [{ token: { value: "abc" } }, { token: { value: REDACTED } }],
+    [[["api_secret", "abc"], ["currency", "EUR"]], [["api_secret", REDACTED], ["currency", "EUR"]]],
+    [{ config: JSON.stringify({ password: "abc" }) }, { config: JSON.stringify({ password: REDACTED }) }],
+  ]) {
+    assert.deepEqual(JSON.parse(text(JSON.stringify(before))), after);
+    assert.deepEqual(JSON.parse(JSON.parse(text(JSON.stringify(JSON.stringify(before))))), after);
+  }
+  for (const s of ['{ "currency": "EUR",  "id": 12345678901234567890 }', '{"token":"{{API token}}"}', '{"names":["Purchase","All Pages"]}']) assert.equal(text(s), s);
+  const r = createRedactor();
+  r.learn({ parameter: [T("config", '{"apiKeys":["abc-12345"]}')] });
+  assert.equal(r.text("uses abc-12345"), `uses ${REDACTED}`);
+});
+
+test("redaction: in JSON-like text inside other text", () => {
+  const { text } = createRedactor();
+  for (const s of [
+    'x = {"name":"api_secret","value":"abc"};',
+    'x = {"value":"abc{","name":"api_secret"};',
+    "x = {name: 'api_secret', value: 'abc'};",
+    'it\'s 5" wide: {"apiKeys":["ok-abc","abc"]}',
+    'send({"token":{"value":"abc"}})',
+    'send([["api_secret","x-abc","abc"]])',
+    'var s = "{\\"name\\":\\"api_secret\\",\\"value\\":\\"abc\\"}";',
+    `<div data-x='{"name":"api_secret","value":"abc"}'>`,
+    'cut off: {"name":"api_secret","value":"abc',
+  ]) {
+    const out = text(s);
+    assert.ok(out.includes(REDACTED) && !out.includes("abc"), out);
+    assert.equal(text(out), out);
+  }
+  assert.equal(text('x = {"name":"api_secret","value":"abc","id":"7"};'), `x = {"name":"api_secret","value":"${REDACTED}","id":"7"};`);
+  for (const s of ['x = {"name":"currency","value":"EUR"};', "x = {name: 'api_secret', value: {{MP API secret 2}}};", 'dataLayer.push({"event":"purchase","items":[{"id":1}]});', 'const token = localStorage.getItem("session");']) assert.equal(text(s), s);
+});
+
+test("redaction: rows without keys", () => {
+  assert.deepEqual(clean({ rows: [["api_secret", "x", 5], ["currency", "EUR"]] }), { rows: [["api_secret", REDACTED, REDACTED], ["currency", "EUR"]] });
+  const cell = (value) => ({ type: "template", value });
+  const out = clean({ parameter: [{ type: "list", key: "table", list: [{ type: "list", list: [cell("api_secret"), cell("x")] }, { type: "list", list: [cell("currency"), cell("EUR")] }] }] });
+  assert.deepEqual(out.parameter[0].list.map((l) => l.list.map((c) => c.value)), [["api_secret", REDACTED], ["currency", "EUR"]]);
+  assert.deepEqual(clean({ triggers: ["Token refreshed", "All Pages"] }), { triggers: ["Token refreshed", "All Pages"] });
+});
+
+test("redaction: secrets in URLs", () => {
+  const { text } = createRedactor();
+  for (const [before, after] of [
+    ["https://example.com/a?key=abc&b=2", `https://example.com/a?key=${REDACTED}&b=2`],
+    ["https://example.com/a?b=2&sig=abc%26d", `https://example.com/a?b=2&sig=${REDACTED}`],
+    ["https://example.com/a?signature=abc#top", `https://example.com/a?signature=${REDACTED}#top`],
+    ["https://example.com/?to=https%3A%2F%2Fx.example%2F%3Fa%3D1%26access_token%3Dabc%26b%3D2", `https://example.com/?to=https%3A%2F%2Fx.example%2F%3Fa%3D1%26access_token%3D${REDACTED}%26b%3D2`],
+    ["access_token%3Dabc", `access_token%3D${REDACTED}`],
+    ["https://abc@example.com/x", `https://${REDACTED}@example.com/x`],
+    ["https://abc:@example.com/x", `https://${REDACTED}:@example.com/x`],
+    ["https://user:p@abc@example.com/x", `https://user:${REDACTED}@example.com/x`],
+    ["login user:abc@example.com", `login user:${REDACTED}@example.com`],
+    ["https://hooks.slack.com/services/T0/B0/abc", `https://hooks.slack.com/services/${REDACTED}`],
+  ]) {
+    assert.equal(text(before), after);
+    assert.equal(text(after), after);
+  }
+  for (const s of ["https://example.com/?key={{API key}}&a=1", "mailto:someone@example.com", "https://example.com/@someone", "https://example.com:8080/a?monkey=1", "https://hooks.slack.com/services/{{Slack path}}", "a%3D1%26b%3D2"]) assert.equal(text(s), s);
+});
+
+test("redaction: a secret that holds another one is replaced whole", () => {
+  const r = createRedactor();
+  r.learn({ parameter: [T("api_secret", "abcd1234"), T("token", "abcd1234-tail")] });
+  assert.equal(r.text("uses abcd1234-tail"), `uses ${REDACTED}`);
+});
+
+test("redaction: a value hidden only for its entity's name is not hidden elsewhere", () => {
+  const r = createRedactor();
+  const tag = { name: "GA4 - password reset", parameter: [T("conversionLabel", "AbC123dEfG"), T("api_secret", "s3cret-value")] };
+  r.learn({ tag: [tag] });
+  assert.deepEqual(r.clean(tag).parameter.map((p) => p.value), [REDACTED, REDACTED]);
+  assert.equal(r.text("AbC123dEfG s3cret-value"), `AbC123dEfG ${REDACTED}`);
 });
 
 test("redaction leaves ordinary text alone", () => {
