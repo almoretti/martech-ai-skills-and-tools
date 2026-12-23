@@ -185,6 +185,10 @@ test("--json prints the TOON view's data with rows, count and more", async () =>
   const none = JSON.parse((await run(["dates", "sc-domain:example.com", "--json"], { route: () => ({}) })).out);
   assert.deepEqual([none.rows, none.count, none.more], [[], 0, false]);
   assert.match(none.message, /^0 rows/);
+  const toon = await run(["top-queries", "sc-domain:example.com", "--limit", "2"], { route }); // without --json: as before
+  assert.match(toon.out, /2 \(limit; more may exist\)/);
+  assert.match(toon.out, /--limit 8/);
+  assert.equal(toon.calls[0].body.rowLimit, 2);
 });
 
 test("--json errors are JSON with the usual exit codes", async () => {

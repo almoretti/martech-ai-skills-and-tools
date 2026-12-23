@@ -265,6 +265,8 @@ test("--json prints the TOON view's data with rows, count, more and total", asyn
 
   const q = JSON.parse((await run(["query", CID, "SELECT campaign.name FROM campaign", "--json"], { reply: () => ({ results: [{ campaign: { name: "C" } }], totalResultsCount: "1" }) })).out);
   assert.deepEqual([q.rows, q.count, q.more], [[{ name: "C" }], 1, false]);
+  const qCut = JSON.parse((await run(["query", CID, "SELECT campaign.name FROM campaign LIMIT 1", "--json"], { reply: () => ({ results: [{ campaign: { name: "C" } }], totalResultsCount: "9" }) })).out);
+  assert.deepEqual([qCut.count, qCut.more, qCut.total], [1, true, 9]);
   const one = JSON.parse((await run(["campaign", CID, "99", "--json"], { reply: () => ({ results: [{ campaign: { id: "99" } }] }) })).out);
   assert.deepEqual([one.rows[0].id, one.count, one.more], ["99", 1, false]);
   const none = JSON.parse((await run(["search-terms", CID, "--json"], { reply: () => ({ results: [], totalResultsCount: "0" }) })).out);
