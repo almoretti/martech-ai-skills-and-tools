@@ -171,3 +171,34 @@ test("auth login --manual prints a sign-in link for another device; --code witho
   const c = await run(["auth", "login", "--code", "http://127.0.0.1:8765/?error=access_denied"], { env });
   assert.equal(c.code, 2);
 });
+
+test("--json prints the TOON view's data with rows, count and more", async () => {
+  const route = (url, b) => (isTotals(b) ? { rows: [row([], 30, 1000, 7.25)] } : { rows: [row(["shoes"], 20, 400, 3.14), row(["boots"], 10, 600, 9.9)].slice(0, b.rowLimit) });
+  const doc = async (...flags) => JSON.parse((await run(["top-queries", "sc-domain:example.com", "--json", ...flags], { route })).out);
+  const all = await doc("--limit", "2"); // exactly as many rows as the limit: nothing more
+  assert.deepEqual(all.rows[0], { query: "shoes", clicks: 20, impressions: 400, ctr: "5%", position: 3.1 });
+  assert.deepEqual([all.count, all.more, all.site, all.totals.clicks], [2, false, "sc-domain:example.com", 30]);
+  assert.doesNotMatch(all.help.join(), /more rows/);
+  const cut = await doc("--limit", "1");
+  assert.deepEqual([cut.rows.length, cut.count, cut.more], [1, 1, true]);
+  assert.match(cut.help[0], /more rows/);
+  const none = JSON.parse((await run(["dates", "sc-domain:example.com", "--json"], { route: () => ({}) })).out);
+  assert.deepEqual([none.rows, none.count, none.more], [[], 0, false]);
+  assert.match(none.message, /^0 rows/);
+});
+
+test("--json errors are JSON with the usual exit codes", async () => {
+  const site = "sc-domain:example.com";
+  for (const argv of [["top-queries", site, "--json", "--bogus"], ["top-queries", site, "--limit", "0", "--json"], ["nope", "--json"], ["--json", "top-queries", site], ["sites", "--json"]]) {
+    const r = await run(argv);
+    assert.equal(r.code, 2, argv.join(" "));
+    assert.equal(JSON.parse(r.out).code, "VALIDATION_ERROR");
+    assert.equal(r.calls.length, 0);
+  }
+  const api = await run(["top-queries", site, "--json"], { status: 403 });
+  assert.equal(api.code, 1);
+  const e = JSON.parse(api.out);
+  assert.equal(e.code, "HTTP_403");
+  assert.match(e.error, /nope/);
+  assert.match(e.help[0], /gsc-axi sites/);
+});

@@ -54,6 +54,20 @@ gsc-axi submit-sitemap example.com https://example.com/sitemap.xml --dry-run
 `<site>` is `sc-domain:example.com`, a URL prefix (`https://example.com/`), or a bare domain matched to one of the
 account's properties; `GSC_SITE` sets a default. Dates default to the 28 days ending 3 days ago (final data).
 
+### JSON for scripts
+
+`--json` on the performance commands (`query`, `top-queries`, `top-pages`, `countries`, `devices`, `dates`,
+`appearance`, `page-queries`, `query-pages`) prints one JSON document instead of TOON:
+
+```bash
+gsc-axi top-queries example.com --limit 1000 --json
+# { "site": …, "range": …, "totals": {…}, "count": 1000, "more": true, "rows": [ { "query": …, "clicks": … } ] }
+```
+
+`rows` is always an array (empty when nothing matched, with the reason in `message`), `count` is its length and `more`
+is true when rows exist beyond `--limit`. Errors are `{ "error", "code", "help" }` with the same exit codes.
+`google-ads-axi --json` has the same shape.
+
 ## Development
 
 ```bash

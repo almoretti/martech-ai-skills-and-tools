@@ -27,6 +27,9 @@ gsc-axi query example.com --dimensions query,page --filter "country equals gbr" 
 
 Not installed: from this repository `cd CLI/gsc-axi && npm install && npm link`.
 
+For a script, add `--json` to a performance command (`query`, `top-queries`, `page-queries`, …; not the insights):
+`rows` (always an array), `count`, `more` (true when more rows exist); errors are JSON too.
+
 ## Reading the numbers
 
 - The default range is the 28 days ending 3 days ago (final data). `--data-state all` adds the fresh, partial days.
