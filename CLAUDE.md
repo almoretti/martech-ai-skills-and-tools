@@ -1,9 +1,10 @@
 # MartechAITools — martech skills & CLIs for AI agents
 
 A personal, vendor-neutral collection of marketing-technology tooling for AI agents (and humans).
-Two kinds of tool live here, one per subfolder:
+Three kinds of tool live here, one per subfolder:
 
 - **`skills/`** — Claude skills (self-contained instruction packages: `SKILL.md` + bundled scripts/references/assets).
+- **`plugins/`** — standalone Claude Code plugins (`nah`, a ticket-driven build loop).
 - **`CLI/`** — standalone command-line tools (read-only ad-platform / merchant clients), each installable on its own.
 
 Everything here is generic and personal — no employer-specific accounts, secrets, or branding.
@@ -26,6 +27,17 @@ and ad-measurement work.
 - **Principle:** discovery over checklist — capture everything and classify; never read "0 hits" as
   "no tracking"; tag every claim Confirmed / Inferred / Assumed with its evidence.
 - **Entry point:** `skills/martech-teardown/SKILL.md`.
+
+---
+
+## plugins/
+
+### `nah`
+Not Another Harness: a ticket-driven build loop with cross-vendor code review. An architect session splits
+approved work into `tk` tickets, a developer subagent implements them one at a time, and a model from another
+vendor reviews the result. Roles and models are set per repository in `.nah/protocol.md`.
+- **Install:** `/plugin install nah@martech-ai` (after adding the marketplace, see the notes below).
+- **Entry point:** `plugins/nah/skills/nah/SKILL.md`.
 
 ---
 
@@ -71,9 +83,9 @@ Upstream licenses are retained in each tool's `LICENSE`/`NOTICE`.
 - Each subfolder is its own self-contained tool — read its `SKILL.md` / `README.md` before changing it.
 - Keep everything **generic**: no employer accounts, IDs, tokens, or branding. Credentials stay at runtime.
 - When adding a tool that derives from OSS, add its attribution to the tool's `NOTICE` **and** the list above.
-- New skills go in `skills/<name>/`; new CLIs go in `CLI/<name>/`.
-- The repo is a **Claude Code plugin marketplace**: `.claude-plugin/marketplace.json` is *generated*
-  from every `SKILL.md` present. After adding/renaming/removing a skill, run
+- New skills go in `skills/<name>/`; new CLIs go in `CLI/<name>/`; standalone plugins go in `plugins/<name>/`.
+- The repo is a **Claude Code plugin marketplace**: `.claude-plugin/` is *generated* from the
+  skills under `skills/` and the plugins under `plugins/`. After adding/renaming/removing either, run
   `node scripts/build-marketplace.mjs` and commit — the `marketplace-in-sync` GitHub Action fails if
   it drifts. Install flow: `/plugin marketplace add almoretti/martech-ai-skills-and-tools` →
-  `/plugin install <skill>@martech-ai-skills-and-tools`.
+  `/plugin install martech-ai-skills@martech-ai` and/or `/plugin install nah@martech-ai`.

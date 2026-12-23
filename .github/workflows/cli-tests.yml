@@ -1,0 +1,38 @@
+name: cli-tests
+
+# Runs the tests of every CLI/*-axi folder. The matrix is read from the tree, so a new folder needs no edit here.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    outputs:
+      dirs: ${{ steps.find.outputs.dirs }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: find
+        run: |
+          dirs=$(ls -d CLI/*-axi | jq -Rnc '[inputs]')
+          echo "dirs=$dirs" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: find
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: ${{ fromJSON(needs.find.outputs.dirs) }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - run: npm test

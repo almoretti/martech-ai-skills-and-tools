@@ -99,7 +99,7 @@ test("home: auth status and live accounts, never the token", async () => {
 test("home without credentials says how to log in, makes no call, exits 0", async () => {
   const r = await run([], { path: join(tmpdir(), "msads-axi-nope", "credentials.json") });
   assert.equal(r.code, 0);
-  assert.match(r.out, /status: "missing/);
+  assert.match(r.out, /status: "?missing/); // TOON quotes the value only when the path needs it (Windows)
   assert.match(r.out, /auth login --developer-token/);
   assert.equal(r.calls.length, 0);
 });

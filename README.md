@@ -11,15 +11,20 @@ always supplied at runtime (environment variables or local credential files) and
 
 ## Install (Claude Code)
 
-This repo is a **Claude Code plugin marketplace** shipping one bundled plugin (`martech-ai-skills`)
-with the standalone skills under [`skills/`](skills). Add the marketplace once, then install:
+This repo is a **Claude Code plugin marketplace** shipping two plugins: `martech-ai-skills`, with the
+standalone skills under [`skills/`](skills), and `nah`, a ticket-driven build loop under
+[`plugins/nah`](plugins/nah). Add the marketplace once, then install either or both:
 
 ```
 /plugin marketplace add almoretti/martech-ai-skills-and-tools
 /plugin install martech-ai-skills@martech-ai
+/plugin install nah@martech-ai
 ```
 
-> **CLI skills are not in this plugin.** Each CLI under [`CLI/`](CLI) ships its own skill
+`nah` depends on the `ponytail` plugin from another marketplace; if Claude Code can't find it, run
+`/plugin marketplace add DietrichGebert/ponytail` first.
+
+> **CLI skills are not in either plugin.** Each CLI under [`CLI/`](CLI) ships its own skill
 > (`CLI/<name>/skills/`) that installs *with the CLI* — those skills need the CLI binary and
 > credentials to work, so they're intentionally not bundled into the marketplace. Install a CLI
 > (and its skill) per its own README under `CLI/`.
@@ -40,7 +45,7 @@ npx skills@latest add almoretti/martech-ai-skills-and-tools -a codex
 ```
 
 _Maintainers:_ `.claude-plugin/plugin.json` and `marketplace.json` are **generated** from the skills
-present + the `version` in `package.json`. After adding/renaming a skill or bumping the version, run
+present, the plugins under `plugins/` and the `version` in `package.json`. After changing any of these, run
 `npm run build:marketplace` and commit — CI (`marketplace-in-sync`) fails if they drift. See `AGENTS.md`.
 
 ## Contents
@@ -49,6 +54,11 @@ present + the `version` in `package.json`. After adding/renaming a skill or bump
 | Skill | What it does |
 |---|---|
 | [`martech-teardown`](skills/martech-teardown) | Reverse-engineer any company's martech stack from public signals and produce a structured, evidence-tagged teardown report — CMS, analytics, CDP, CRM, ads/pixels + a per-platform CAPI matrix, consent, email, enrichment, affiliate, payments — plus how their tracking, identity and ad-measurement work. Static scan + discovery-first browser audit + multi-surface sweep + public enrichment. |
+
+### `plugins/` — standalone Claude Code plugins
+| Plugin | What it does |
+|---|---|
+| [`nah`](plugins/nah) | Not Another Harness: a ticket-driven build loop. An architect session splits approved work into `tk` tickets, a developer subagent implements them one at a time, and a model from another vendor reviews the result. Start it with `/nah`; roles and models are set per repository in `.nah/protocol.md`. |
 
 ### `CLI/` — command-line tools
 Read-only clients that pull platform data as JSON, built for AI agents; each ships a bundled skill.
