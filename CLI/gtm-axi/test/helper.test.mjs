@@ -164,22 +164,27 @@ test("only GETs a page needs may load; hits and everything that sends data are s
     return d.action === "stub" ? d.vendor : d.action;
   };
   for (const [url, type] of [
-    ["https://www.example.com/a.png?w=3"], ["https://cdn.example.com/api?x=1", "fetch"], ["https://cdn.example.net/a.js?v=1", "script"], ["https://cdn.example.net/a.css?v=1", "stylesheet"], ["https://cdn.example.net/a.png"],
+    ["https://www.example.com/a.png"], ["https://cdn.example.com/a.png"], ["https://example.com/api?x=1", "fetch"], ["https://www.example.com/frame?x=1", "document"], ["https://cdn.example.com/api", "fetch"], ["https://cdn.example.net/frame", "document"], ["https://www.example.com/matomo.js", "script"], ["https://www.example.com/collect", "fetch"], ["https://cdn.example.net/a.js?v=1", "script"], ["https://cdn.example.net/a.css?v=1", "stylesheet"],
     ["https://connect.facebook.net/en_US/fbevents.js", "script"], ["https://www.googletagmanager.com/gtag/js?id=G-1", "script"], ["https://www.googletagmanager.com/gtm.js?id=GTM-OTHER", "script"], ["https://www.clarity.ms/tag/abc", "script"],
   ]) assert.equal(verdict(url, type), "load", url);
   assert.equal(verdict("https://www.googletagmanager.com/gtm.js?id=GTM-TEST001&l=dl", "script"), "swap");
   for (const [vendor, url, type = "image", method] of [
     ["Meta", "https://www.facebook.com/tr/?id=1&ev=PageView"], ["Meta", "https://www.facebook.com/tr/", "ping", "POST"], ["Meta", "https://capi.example.com/tr?id=1&ev=x"],
     ["Google Analytics", "https://region1.google-analytics.com/g/collect?v=2", "fetch", "POST"], ["Google Analytics", "https://sgtm.example.com/g/collect?v=2&tid=G-1", "fetch"],
+    ["Google Analytics", "https://www.example.com/g/collect", "fetch"], ["Google Analytics", "https://www.example.com/collect?v=1", "fetch"], ["Google Analytics", "https://www.example.com/collect?tid=UA-1", "script"],
+    ["Matomo", "https://www.example.com/stats/matomo.php?idsite=1", "fetch"], ["Matomo", "https://example.com/piwik.php", "script"], ["Adobe Analytics", "https://www.example.com/b/ss/shop/1/JS-2.0/s1", "script"],
+    ["the site itself", "https://www.example.com/a.png?w=3"], ["the site itself", "https://cdn.example.com/api?x=1", "fetch"], ["the site itself", "https://cdn.example.com/frame?x=1", "document"],
+    ["not recognised", "https://cdn.example.net/a.png"], ["not recognised", "https://cdn.example.net/frame?x=1", "document"], ["not recognised", "https://cdn.example.net/x?e=1", "other"],
     ["Google Ads", "https://googleads.g.doubleclick.net/pagead/viewthroughconversion/1/?fmt=3", "script"], ["Google Ads", "https://www.google.co.uk/pagead/1p-user-list/1/"], ["Google Ads", "https://www.googleadservices.com/pagead/conversion/1/?fmt=4", "script"],
     ["Google Tag Manager", "https://www.googletagmanager.com/a?id=GTM-TEST001"], ["Google Tag Manager", "https://www.googletagmanager.com/gtag/js?id=GTM-TEST001", "script"],
     ["the site itself", "https://www.example.com/api/order", "fetch", "POST"], ["the site itself", "https://www.example.com/x", "fetch", "PUT"], ["the site itself", "https://www.example.com/stream", "eventsource"],
     ["not recognised", "https://hits.example.net/x", "fetch", "POST"], ["not recognised", "https://hits.example.net/i.gif?e=buy"], ["not recognised", "https://hits.example.net/i", "script", "HEAD"], ["not recognised", "https://notexample.com/x", "document", "POST"],
   ]) assert.equal(verdict(url, type, method), vendor, url);
   assert.equal(verdict("https://other.example.net/?a=1", "document", "GET", { mainPage: true }), "load");
+  assert.equal(verdict("https://other.example.net/a.png?a=1", "image", "GET", { mainPage: true }), "load");
   assert.equal(verdict("https://shop.example.net/order", "document", "POST", { mainPage: true }), "not recognised");
   assert.ok(!ownSite("api.example.com", "shop.example.com") && !ownSite("evilexample.com", "example.com"));
-  assert.equal(previewAddress("https://www.googletagmanager.com/gtm.js?id=GTM-X&l=dl&gtm_auth=old", { environmentId: "4", code: "c" }), "https://www.googletagmanager.com/gtm.js?id=GTM-X&l=dl&gtm_auth=c&gtm_preview=env-4&gtm_cookies_win=x");
+  assert.equal(previewAddress("http://www.googletagmanager.com/gtm.js?id=GTM-X&l=dl&gtm_auth=old", { environmentId: "4", code: "c" }), "https://www.googletagmanager.com/gtm.js?id=GTM-X&l=dl&gtm_auth=c&gtm_preview=env-4&gtm_cookies_win=x");
 });
 
 test("private addresses are refused by number and by name, unless they are what was typed", async () => {

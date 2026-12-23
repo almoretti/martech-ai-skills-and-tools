@@ -105,7 +105,7 @@ const HELP = {
     examples: [`${BIN} test-helper add GTM-XXXX --workspace "Checkout" --dry-run`],
   },
   test: {
-    description: "Open a page in a hidden browser with the version an environment shows, and list which tags fired on which event, the data layer, the consent state and the requests vendors would have got. No hit is sent: tracking and everything else that sends data is answered by a stub, and no option changes that. Nothing is clicked, filled in or bought. Exits 1 with `not tested` when the page did not load exactly one copy of the container or the helper did not report. Needs the test helper in that version, and Playwright. Experimental",
+    description: "Open a page in a hidden browser with the version an environment shows, and list which tags fired on which event, the data layer, the consent state and the requests vendors would have got. Known tracking, every POST and most addresses with values in them are answered by a stub, and no option changes that; a hit that looks like an ordinary file can still get out, see the README. Nothing is clicked, filled in or bought. Exits 1 with `not tested` when the page did not load exactly one copy of the container or the helper did not report. Needs the test helper in that version, and Playwright. Experimental",
     usage: `${BIN} test <container> <url> --environment <name or id>`,
     container: CONTAINER_HELP,
     flags: { "--environment": "the environment whose version is tested (required)", ...JSON_HELP },

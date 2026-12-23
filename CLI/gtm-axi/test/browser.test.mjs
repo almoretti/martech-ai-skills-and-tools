@@ -137,7 +137,7 @@ browserTest("tags per event, those not seen, data layer and consent; the preview
   assert.deepEqual([...new Set(seen)].sort(), ["GET /", "GET /favicon.ico", "GET /shop.js", "GET /start", "GET /stock.json"].filter((x) => seen.includes(x)));
 });
 
-browserTest("no hit gets out by any road: beacon, pixel, fetch, form, WebSocket, workers, redirect, WebRTC, frames", async (t) => {
+browserTest("hits are held back on every road: beacon, pixel, fetch, form, WebSocket, workers, redirect, WebRTC, frames", async (t) => {
   const vendor = await listen((_req, res) => res.writeHead(200, { "access-control-allow-origin": "*" }).end());
   t.after(() => (vendor.server.closeAllConnections(), vendor.server.close()));
   const udp = createSocket("udp4");
@@ -156,7 +156,7 @@ browserTest("no hit gets out by any road: beacon, pixel, fetch, form, WebSocket,
       try { new WebSocket(o.replace("http", "ws") + "/ws"); } catch {}
       document.head.append(Object.assign(document.createElement("link"), { rel: "preconnect", href: o }));
       document.head.append(Object.assign(document.createElement("link"), { rel: "prefetch", href: o + "/prefetch?e=1" }));
-      new Image().src = "/away?to=" + encodeURIComponent(o + "/redirected?e=1");
+      new Image().src = o === v ? "/away" : "/away-too";
       const code = 'fetch("' + o + '/worker", { method: "POST", body: "x", mode: "no-cors" }).catch(() => {}); try { new WebSocket("' + o.replace("http", "ws") + '/worker-ws") } catch {}';
       new Worker(URL.createObjectURL(new Blob([code], { type: "text/javascript" })));
       new SharedWorker("data:text/javascript," + encodeURIComponent(code), o);
@@ -179,6 +179,7 @@ browserTest("no hit gets out by any road: beacon, pixel, fetch, form, WebSocket,
     "/shared.js": ["text/javascript", `fetch("${vendor.origin}/shared", { method: "POST", body: "x", mode: "no-cors" }); fetch("/shared-own", { method: "POST" });`],
     "/sw.js": ["text/javascript", `fetch("${vendor.origin}/sw");`],
     "/away": ["text/plain", "", 302, { location: `${vendor.origin}/redirected?e=1` }],
+    "/away-too": ["text/plain", "", 302, { location: `http://localhost:${port}/redirected?e=1` }],
   });
   const { code, doc, out, asked } = await run(`${origin}/`, { web: { [GTM]: gtmJs("GTM-TEST001", { hits }), "connect.facebook.net/en_US/fbevents.js": `new Image().src = "https://www.facebook.com/tr/?id=1&ev=Purchase"; window.fbevents = 1;` } });
   assert.equal(code, 0, out);
@@ -188,6 +189,7 @@ browserTest("no hit gets out by any road: beacon, pixel, fetch, form, WebSocket,
   assert.deepEqual(asked.map((a) => new URL(a).host).sort(), ["connect.facebook.net", "www.googletagmanager.com"]);
   const attempted = Object.fromEntries(doc.attempted.map((a) => [`${a.method} ${a.address}`, a.vendor]));
   for (const [what, who] of [["GET https://www.facebook.com/tr/", "Meta"], ["POST https://region1.google-analytics.com/g/collect", "Google Analytics"], ["GET https://hits.example.net/i.gif", "not recognised"], [`POST ${origin}/api/log`, "the site itself"], [`POST ${origin}/order`, "the site itself"], [`POST http://localhost:${port}/beacon`, "not recognised"]]) assert.equal(attempted[what], who, `${what} in ${JSON.stringify(attempted, null, 1)}`);
+  for (const o of [vendor.origin, `http://localhost:${port}`]) assert.ok(attempted[`GET ${o}/redirected`], `${o} in ${out}`);
   assert.ok(doc.attempted.some((a) => a.method === "WebSocket"));
   assert.ok(doc.not_loaded.some((x) => x.why === "PRIVATE_ADDRESS"));
 });
@@ -210,6 +212,23 @@ browserTest("not tested, exit 1: no container, two of them, no preview, a silent
   }
   const { out } = await run(`${origin}/none`, { json: false });
   assert.match(out, /result: "?not tested[\s\S]*fired: not tested/);
+});
+
+browserTest("each page counts for itself: what the page before it loaded is forgotten", async (t) => {
+  // goes on only when the preview container has reported in the first page
+  const first = (to) => ["text/html", PAGE.replace("/shop.js", "/go.js").replace("<title>", `<html data-to="${to}"><title>`)];
+  const { origin, seen } = await site(t, {
+    "/to-none": first("/none"), "/to-shop": first("/"), "/none": ["text/html", "<p>nothing"],
+    "/go.js": ["text/javascript", `const wait = setInterval(() => { if (window.previewRan) { clearInterval(wait); location.href = document.documentElement.dataset.to; } }, 20);`],
+  });
+  const web = { [GTM]: `${gtmJs("GTM-TEST001")} window.previewRan = true;` };
+  const none = await run(`${origin}/to-none`, { web });
+  assert.deepEqual([none.code, none.asked.length, none.doc.page], [1, 1, `${origin}/none`], none.out);
+  assert.match(none.doc.result, /^not tested: the page did not ask/);
+  assert.ok(seen.includes("GET /none"));
+  const shop = await run(`${origin}/to-shop`, { web });
+  assert.deepEqual([shop.code, shop.asked.length, shop.doc.page], [0, 2, `${origin}/`], shop.out);
+  assert.match(shop.doc.result, /^tested: 2 of 3/);
 });
 
 browserTest("a page that does not open, and one that leads to a private address, are errors", async (t) => {

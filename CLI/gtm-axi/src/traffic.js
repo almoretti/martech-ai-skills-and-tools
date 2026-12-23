@@ -31,7 +31,9 @@ const VENDORS = [
 ];
 // Hits by the form of the address, whatever the host: server-side Tag Manager and other proxies run on the site's own name.
 const HITS = [
-  ["Google Analytics", ({ pathname: p, searchParams: q }) => /\/collect\/?$/.test(p) && ["tid", "v", "en", "cid"].some((k) => q.has(k))],
+  ["Google Analytics", ({ pathname: p, searchParams: q }) => /\/g\/collect\/?$/.test(p) || (/\/collect\/?$/.test(p) && ["tid", "v", "en", "cid"].some((k) => q.has(k)))],
+  ["Matomo", ({ pathname: p }) => /\/(matomo|piwik)\.php$/.test(p)],
+  ["Adobe Analytics", ({ pathname: p }) => /\/b\/ss\//.test(p)],
   ["Google Ads", ({ hostname: h, pathname: p }) => /(^|\.)google(\.\w{2,3}){1,2}$/.test(h) && /^\/(pagead|ccm|ads|rmkt|gmp|measurement)\//.test(p)],
   ["Google Ads", ({ pathname: p }) => /\/(pagead\/(1p-)?(conversion|viewthroughconversion|user-list|landing)|ccm\/(collect|form-data))\b/.test(p) && !/\.js$/.test(p)],
   ["Meta", ({ pathname: p, searchParams: q }) => /\/tr\/?$/.test(p) && q.has("id") && q.has("ev")],
@@ -63,14 +65,17 @@ export function decide({ url, method, type, mainPage = false }, { pageHost, cont
     if (u.pathname === "/gtag/js") return { ...stub("the container outside gtm.js"), unswapped: true };
   }
   if (vendor) return known && type === "script" && known[2].test(u.pathname) ? { action: "load" } : stub("tracking");
-  if (mainPage || own || LOADED_FROM_ANYWHERE.has(type)) return { action: "load" };
+  if (mainPage || LOADED_FROM_ANYWHERE.has(type)) return { action: "load" };
   // a pixel looks like this, and so does a resized picture: neither is needed for the test
-  return u.search ? stub("another site, with values in the address") : { action: "load" };
+  if (type === "image" && (u.search || !own)) return stub(own ? "an image with values in the address" : "an image of another site");
+  // a subdomain may be a vendor's under the site's name, so only the very host of the page gets values
+  return u.search && bare(u.hostname) !== bare(pageHost) ? stub("another host, with values in the address") : { action: "load" };
 }
 
-// The address of the preview: that of the page, for a renamed data layer, with the environment's code as in the snippet Google gives for it.
+// The address of the preview, always https as it holds the code: that of the page, for a renamed data layer, with the environment's code as in the snippet Google gives for it.
 export function previewAddress(url, { environmentId, code }) {
   const u = new URL(url);
+  u.protocol = "https:";
   for (const [k, v] of Object.entries({ gtm_auth: code, gtm_preview: `env-${environmentId}`, gtm_cookies_win: "x" })) u.searchParams.set(k, v);
   return u.href;
 }

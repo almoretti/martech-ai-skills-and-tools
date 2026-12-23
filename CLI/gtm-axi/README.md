@@ -14,7 +14,7 @@ version. No command publishes to Live. The sign-in is read-only unless you ask f
   a web container.
 - **Editing a draft**: tags, triggers, variables, built-in variables and workspaces, see [below](#editing-a-draft).
 - **Testing a draft without publishing it**: versions, environments and a preview link, see [below](#testing-a-draft-versions-and-environments).
-- **Testing which tags fire** on a page (experimental): `test`, in a hidden browser that sends no hit, see [below](#which-tags-fire-test).
+- **Testing which tags fire** on a page (experimental): `test`, in a hidden browser that holds back hits, see [below](#which-tags-fire-test).
 - **The live version** is read by default; `--version <number>` reads another.
 - **`--file <export.json>`** reads a Tag Manager export (Admin, Export Container): no sign-in and no request.
 - **`--json`** on every read command prints one JSON document instead of TOON.
@@ -168,11 +168,16 @@ been sent. The page may be on a private address, such as `localhost`, only when 
   which tags fired and tells a function that only the test's browser has; for visitors it does nothing. While it is in a draft, `status` and `version create` warn, and
   the version's name says so. Take it out before the version meant for Live. When `add` or `remove` breaks off, it names what was done; repeat it
   to finish. `remove` deletes only parts with this name and this tool's mark in their notes, and nothing when something else uses them.
-- **No hit is sent, and no option changes that.** Only GETs leave this machine: the page and what is on its own host, scripts, styles and
-  fonts, and other sites' files without values in the address. Vendors' own scripts load, as the hits come from them, so a vendor can see that
-  its script was asked for. Hits, every POST (the page's own too), WebSockets and private addresses are answered here or
-  refused. A page that needs its own POSTs to show something may look different.
-- **Not covered**: a GET to the page's own host that does something, and a hit that an unknown vendor dresses up as a script, look like ordinary files and are sent.
+- **Hits are held back, and no option lets them through.** Answered here or refused: every request that is not a GET (the page's own POSTs
+  too), WebSockets, private addresses, known vendors' hits, the usual tracker paths on any host (`matomo.php`, `piwik.php`, `/b/ss/`,
+  `/g/collect`), images with a query or from another site, and any other request with a query to another host than the page's, its
+  subdomains included. So pictures may be missing, and a page that needs its own POSTs or an API on a subdomain may look different.
+- **What can still get out**: this is not a guarantee that nothing is sent.
+  - Another site's scripts, styles and fonts load, with or without a query. Vendors' own scripts are among them, as the hits come from
+    them, so a vendor can see that its script was asked for. A hit that an unknown vendor dresses up as such a file is sent.
+  - Values in the path of another site's file or frame, such as `https://hits.example.net/buy/42`, are sent: only a query is looked at.
+  - GETs to the page's own host are sent, with their query unless they are images. One that does something, such as adding to a cart or
+    counting a visit, does it. So are GETs without a query to its subdomains.
   A page with a password prompt cannot be opened.
 - **`not tested`, exit 1**, unless the page loaded exactly one copy of the container and the helper reported. A renamed or proxied `gtm.js` is not recognised.
 - **Not seen is not broken**: nothing is clicked, filled in or bought, and no consent is given.

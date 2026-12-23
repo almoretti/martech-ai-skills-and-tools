@@ -1,4 +1,4 @@
-// A hidden browser that shows one page with the preview container and sends no hit. The browser itself has no way out (see
+// A hidden browser that shows one page with the preview container and holds back its hits. The browser itself has no way out (see
 // OFFLINE): what the page asks for is judged by traffic.js and, when it may load, fetched from here.
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -139,7 +139,7 @@ export async function browse(chromium, { url, container, environmentId, code, fe
           return await route.abort("aborted");
         }
         if (mainPage) {
-          state.loaded = undefined;
+          Object.assign(state, { loaded: undefined, swaps: [], unswapped: 0 }); // what the page before it loaded says nothing about this one
           state.redirecting = !!answer.redirect;
           if (!answer.redirect) Object.assign(state, { page: answer.final.href, pageHost: answer.final.hostname, pageStatus: answer.status });
         }
