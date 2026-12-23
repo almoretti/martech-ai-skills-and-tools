@@ -11,9 +11,19 @@ const REPO = "https://github.com/almoretti/martech-ai-skills-and-tools";
 const LAG_DAYS = 3; // Search Console's final data trails by about three days
 const TOP_POSITION = 3;
 // `mark` is a line of the CLI's own --help: the npm package named gsc-axi is another project with the same command name.
+// `text` and `numbers` are the columns read from its rows.
 const CLIS = {
-  "google-ads-axi": { mark: "usage: google-ads-axi <command> <customer-id>" },
-  "gsc-axi": { mark: "usage: gsc-axi <command> <site>", wrong: "The npm package named gsc-axi is an unrelated project: remove it with `npm uninstall -g gsc-axi`, then install ours:" },
+  "google-ads-axi": {
+    mark: "usage: google-ads-axi <command> <customer-id>",
+    text: "search_term",
+    numbers: ["cost", "conversions", "clicks", "impressions"],
+  },
+  "gsc-axi": {
+    mark: "usage: gsc-axi <command> <site>",
+    wrong: "The npm package named gsc-axi is an unrelated project: remove it with `npm uninstall -g gsc-axi`, then install ours:",
+    text: "query",
+    numbers: ["clicks", "impressions", "position"],
+  },
 };
 
 const HELP = `usage: node overlap.mjs --customer <google-ads-customer-id> --site <search-console-property> [flags]
@@ -21,7 +31,7 @@ const HELP = `usage: node overlap.mjs --customer <google-ads-customer-id> --site
   --days           length of the default range (default 28)
   --limit          rows to read from each side (default 10000)
   --country        ISO-3 code, e.g. gbr: limits Search Console only, to match the countries the ads target
-  --brand          regular expression, any case: labels each query brand true or false
+  --brand          regular expression, any case: labels each query brand true or false, and adds brand and non-brand sums
   --top            rows to print per group (default 25); sums always cover the whole group
 needs google-ads-axi and gsc-axi from ${REPO}, both signed in
 `;
@@ -82,7 +92,20 @@ function read(name, args) {
   }
   if (doc.error) throw new Stop(`${name}: ${doc.error}`, doc.help);
   if (status !== 0 || !Array.isArray(doc.rows) || typeof doc.more !== "boolean") throw new Stop(`${name} printed an unexpected result (exit code ${status})`, ["Update it from the repository:", ...installSteps(name)]);
+  checkRows(name, doc.rows);
   return doc;
+}
+
+// A missing or non-numeric value would otherwise turn a sum into NaN, or a query into the text "undefined".
+function checkRows(name, rows) {
+  const { text, numbers } = CLIS[name];
+  rows.forEach((row, i) => {
+    for (const column of [text, ...numbers]) {
+      const value = row?.[column];
+      const problem = value === undefined ? "is missing" : column === text ? typeof value !== "string" && "is not text" : !Number.isFinite(value) && "is not a finite number";
+      if (problem) throw new Stop(`${name}: column ${column} ${problem} in row ${i + 1}`, ["Update it from the repository:", ...installSteps(name)]);
+    }
+  });
 }
 
 // ---- options -------------------------------------------------------------------------------------------------------
@@ -141,7 +164,7 @@ function sumBy(rows, column, sums, weigh) {
 
 const GROUPS = {
   paid_with_organic_top_3: `Ads showed, and average organic position ${TOP_POSITION} or better. Candidates for a test: lower or pause ads on a few of these for a set time, keep the rest as a control, and compare total clicks and conversions, not only paid ones.`,
-  paid_with_weaker_organic: `Ads showed, and average organic position weaker than ${TOP_POSITION}. Ads probably carry these today; test organic improvements before testing lower bids.`,
+  paid_with_weaker_organic: `Ads showed, and average organic position weaker than ${TOP_POSITION}. Test organic improvements before testing lower bids.`,
   paid_not_seen_in_search_console: "Ads showed, and not seen in the Search Console rows read. The site may still rank for it: see limits.",
   organic_not_seen_in_paid: "Seen in Search Console, and not seen in the search terms read. Candidates for a test of new keywords; ads may already show through Performance Max.",
 };
@@ -169,16 +192,22 @@ function groupQueries(ads, gsc, brand) {
   return groups;
 }
 
-function present([name, rows], top) {
-  const sum = (column) => round(rows.reduce((n, r) => n + r[column], 0));
+function present([name, rows], { top, brand }) {
   const paid = name !== "organic_not_seen_in_paid";
   const organic = name !== "paid_not_seen_in_search_console";
+  const sums = (part) => {
+    const sum = (column) => round(part.reduce((n, r) => n + r[column], 0));
+    return {
+      queries: part.length,
+      ...(paid && { cost: sum("cost"), conversions: sum("conversions"), paid_clicks: sum("paid_clicks") }),
+      ...(organic && { organic_clicks: sum("organic_clicks") }),
+    };
+  };
   rows.sort((a, b) => b.cost - a.cost || b.organic_clicks - a.organic_clicks);
   return [name, {
     meaning: GROUPS[name],
-    queries: rows.length,
-    ...(paid && { cost: sum("cost"), conversions: sum("conversions"), paid_clicks: sum("paid_clicks") }),
-    ...(organic && { organic_clicks: sum("organic_clicks") }),
+    ...sums(rows),
+    ...(brand && { brand: sums(rows.filter((r) => r.brand)), non_brand: sums(rows.filter((r) => !r.brand)) }),
     rows_shown: Math.min(top, rows.length),
     rows: rows.slice(0, top),
   }];
@@ -202,6 +231,7 @@ const limitsFor = (country) => [
     : "Not like for like if the campaigns target only some countries: Search Console covers every country here. Use --country for a one-country account.",
   "Google Ads leaves Performance Max search terms out of this report, and does not report search terms with too little activity.",
   "Search Console hides rare (anonymised) queries, so 'not seen' does not mean the site has no organic result.",
+  "Search Console returns top rows only, not every row, so queries can be missing on a large site even when nothing was cut off here.",
   "Position is an average over devices, places and days, not a rank anyone saw.",
   "Overlap does not prove incrementality: only a controlled test shows whether organic clicks replace paid ones.",
   "Cost is in the Google Ads account's currency. Days follow the account's time zone in Google Ads and Pacific time in Search Console.",
@@ -222,7 +252,7 @@ function main(argv) {
     search_console: { site: gsc.site, country: o.country ?? "all", rows_read: gsc.rows.length, more: gsc.more },
     warnings: warningsFor(o, ads, gsc),
     limits: limitsFor(o.country),
-    groups: Object.fromEntries(Object.entries(groupQueries(ads, gsc, o.brand)).map((g) => present(g, o.top))),
+    groups: Object.fromEntries(Object.entries(groupQueries(ads, gsc, o.brand)).map((g) => present(g, o))),
   }, null, 2)}\n`;
 }
 

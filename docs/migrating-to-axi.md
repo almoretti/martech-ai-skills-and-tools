@@ -28,13 +28,16 @@ Saved logins keep working. The credential files have not moved:
 The environment variables the old CLIs read keep their names. Install each new tool from its folder with `npm install && npm link`,
 and replace the old agent skill with the one in the tool's `skills/` folder.
 
+Old commands linked or installed from a checkout of this repository stop working once you pull. Remove them:
+`npm uninstall -g google-ads-cli microsoft-ads-cli` and `pipx uninstall gmc-cli`.
+
 ## Differences in all three
 
 - **Output is TOON, not JSON.** Only `google-ads-axi` has `--json` here, on its reports and on `query` (`gsc-axi` has it
   too). `microsoft-ads-axi` and `gmc-axi` have no JSON output, so a script that pipes them to `jq` must be rewritten.
 - **`--format json|compact` is gone** (Google and Microsoft).
 - **Flags go after the command**: `google-ads-axi campaigns 1234567890 --credentials f.json`, not before it. This
-  includes `--credentials`, `--merchant-id` and `--dry-run`.
+  includes `--credentials`, `--merchant-id` and `--dry-run`. `gmc-axi raw` takes no `--merchant-id`: its path names the account.
 - **Fewer columns and rows by default.** Add columns with `--fields`, rows with `--limit`, and `--full` for long text,
   which is otherwise cut (after 500 characters; 300 in `microsoft-ads-axi`). The output says when more rows exist.
 - **Errors go to stdout**, with exit code 1 for API, credential and configuration errors and 2 for a wrong command, flag
@@ -143,7 +146,7 @@ Every command keeps its name and ids. The ad account id can be left out when a d
 | Old command | New command |
 |---|---|
 | `gmc auth login` | `gmc-axi auth login` |
-| `gmc auth check` | `gmc-axi auth status` (exits 0 even when the check fails: read its output) |
+| `gmc auth check` | `gmc-axi auth status` (exits 0 even when the check fails: read its output). It ignores `--merchant-id`; to check another account, run `gmc-axi accounts get --merchant-id <id>` |
 | `gmc auth init --client-secrets <file>` | none; see "Signing in" below |
 | `gmc register-gcp` | `gmc-axi developer-registration register-gcp --yes` |
 | `gmc register-gcp --developer-email <email>` | `gmc-axi developer-registration register-gcp --body '{"developerEmail":"<email>"}' --yes` |

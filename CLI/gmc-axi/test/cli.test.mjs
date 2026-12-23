@@ -1,9 +1,12 @@
 // Runs the CLI in-process against a mocked Merchant API and token: no credentials or network needed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { JWT } from "google-auth-library";
 import { main } from "../src/cli.js";
 
 async function run(argv, { replies = [{ status: 200, body: {} }], env = {}, dotenv, getToken = async () => "tok" } = {}) {
@@ -182,4 +185,27 @@ test("GMC_SERVICE_ACCOUNT_KEY refuses a credential file that names its own token
   assert.equal(r.code, 1);
   assert.equal(r.calls.length, 0);
   assert.match(r.out, /not a service-account key/);
+});
+
+test("GMC_SERVICE_ACCOUNT_KEY signs in with the key file's own email, key and the content scope", async (t) => {
+  let seen;
+  t.mock.method(JWT.prototype, "refreshTokenNoCache", async function () {
+    seen = { email: this.email, key: this.key, scopes: this.scopes };
+    return { tokens: { access_token: "sa-token", expiry_date: Date.now() + 36e5 } };
+  });
+  const key = join(mkdtempSync(join(tmpdir(), "gmc-axi-")), "k.json");
+  writeFileSync(key, JSON.stringify({ type: "service_account", client_email: "bot@example.com", private_key: "made-up" }));
+  const r = await run(["accounts", "get"], { env: { GMC_SERVICE_ACCOUNT_KEY: key }, getToken: null });
+  assert.deepEqual(seen, { email: "bot@example.com", key: "made-up", scopes: ["https://www.googleapis.com/auth/content"] });
+  assert.equal(r.calls[0].init.headers.Authorization, "Bearer sa-token");
+});
+
+test("the installed command reads .env from the folder it runs in", () => {
+  const dir = mkdtempSync(join(tmpdir(), "gmc-axi-"));
+  writeFileSync(join(dir, ".env"), "GMC_OAUTH_TOKEN=missing-token.json\n");
+  const env = { ...process.env, GMC_CONFIG_DIR: dir };
+  delete env.GMC_SERVICE_ACCOUNT_KEY;
+  delete env.GMC_OAUTH_TOKEN;
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL("../bin/gmc-axi.js", import.meta.url)), "auth"], { cwd: dir, env, encoding: "utf8" });
+  assert.match(r.stdout, /oauth-user \(missing-token\.json\)/);
 });

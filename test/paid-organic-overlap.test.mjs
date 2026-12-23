@@ -75,6 +75,62 @@ test("both sides get the same explicit dates and limit; the default range ends 3
   assert.equal((Date.parse(doc.end) - Date.parse(doc.start)) / 864e5, 27);
 });
 
+test("explicit recent dates reach both CLIs and warn that Search Console trails", () => {
+  const day = (ago) => new Date(Date.now() - ago * 864e5).toISOString().slice(0, 10);
+  const [start, end] = [day(6), day(0)];
+  const { calls, doc } = run(both(adsDoc([ad("a", 1, 0, 1)]), gscDoc([seo("a", 1, 1, 1)])), ["--start", start, "--end", end]);
+  assert.deepEqual(calls.map((c) => [c[0], flag(c, "--start"), flag(c, "--end")]), [["google-ads-axi", start, end], ["gsc-axi", start, end]]);
+  assert.equal(doc.warnings.length, 1);
+  assert.match(doc.warnings[0], /final data up to about .* fewer days than Google Ads/);
+});
+
+test("position 3 is top 3 and position 3.1 is weaker", () => {
+  const { doc } = run(both(adsDoc([ad("at", 1, 0, 1), ad("past", 1, 0, 1)]), gscDoc([seo("at", 1, 100, 3), seo("past", 1, 100, 3.1)])));
+  assert.deepEqual(doc.groups.paid_with_organic_top_3.rows.map((r) => r.query), ["at"]);
+  assert.deepEqual(doc.groups.paid_with_weaker_organic.rows.map((r) => r.query), ["past"]);
+});
+
+test("--brand adds brand and non-brand sums over the whole group, past --top; without it there are none", () => {
+  const data = both(
+    adsDoc([ad("acme shoes", 10, 1, 5), ad("acme boots", 4, 0.5, 2), ad("red shoes", 7, 2, 3)]),
+    gscDoc([seo("acme shoes", 30, 100, 1), seo("acme boots", 20, 100, 1), seo("red shoes", 6, 100, 2), seo("acme hats", 9, 100, 1)]),
+  );
+  const { groups } = run(data, ["--brand", "acme", "--top", "1"]).doc;
+  const top = groups.paid_with_organic_top_3;
+  assert.equal(top.rows.length, 1);
+  assert.deepEqual(top.brand, { queries: 2, cost: 14, conversions: 1.5, paid_clicks: 7, organic_clicks: 50 });
+  assert.deepEqual(top.non_brand, { queries: 1, cost: 7, conversions: 2, paid_clicks: 3, organic_clicks: 6 });
+  assert.deepEqual(groups.organic_not_seen_in_paid.brand, { queries: 1, organic_clicks: 9 });
+  assert.deepEqual(groups.organic_not_seen_in_paid.non_brand, { queries: 0, organic_clicks: 0 });
+  const plain = run(data).doc.groups.paid_with_organic_top_3;
+  assert.ok(!("brand" in plain) && !("non_brand" in plain));
+});
+
+test("warns for each side that returned no rows", () => {
+  const { doc } = run(both(adsDoc([]), gscDoc([])));
+  assert.equal(doc.warnings.length, 2);
+  assert.match(doc.warnings[0], /Google Ads returned 0 search terms/);
+  assert.match(doc.warnings[1], /Search Console returned 0 queries/);
+});
+
+test("stops when a row lacks a column or a number is not finite", () => {
+  const goodAd = ad("a", 1, 0, 1);
+  const goodSeo = seo("a", 1, 1, 1);
+  const cases = [
+    [[goodAd, { ...goodAd, cost: undefined }], [goodSeo], /google-ads-axi: column cost is missing in row 2/],
+    [[{ ...goodAd, search_term: undefined }], [goodSeo], /google-ads-axi: column search_term is missing in row 1/],
+    [[{ ...goodAd, conversions: "1.5" }], [goodSeo], /google-ads-axi: column conversions is not a finite number in row 1/],
+    [[goodAd], [{ ...goodSeo, position: null }], /gsc-axi: column position is not a finite number in row 1/],
+    [[goodAd], [{ ...goodSeo, query: null }], /gsc-axi: column query is not text in row 1/],
+  ];
+  for (const [ads, gsc, message] of cases) {
+    const r = run(both(adsDoc(ads), gscDoc(gsc)));
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, message);
+    assert.equal(r.stdout, "");
+  }
+});
+
 test("--country filters Search Console only and says the sides differ; user text arrives as one argument", () => {
   const { calls, doc } = run(both(adsDoc([]), gscDoc([])), ["--country", "GBR", "--site", 'x" & echo $(id) %PATH%']);
   assert.equal(flag(calls[1], "--filter"), "country equals gbr");
