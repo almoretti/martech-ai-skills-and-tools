@@ -6,25 +6,25 @@ import { checkConfirmed, checkFingerprint, checkInput, DRY_RUN, dryRunHelp, fing
 import { indexContainer } from "./container.js";
 import { request, requestAll } from "./http.js";
 import { checkVersion, containerPath } from "./source.js";
-import { describeDraft, needWorkspace, openWorkspace, pick } from "./workspace.js";
+import { describeDraft, needWorkspace, openWorkspace, pick, readDraftFingerprint } from "./workspace.js";
 
 // ---- version create ------------------------------------------------------------------------------------------------
 
 export async function version(ctx, [action, ...rest]) {
   if (action !== "create") throw usage("version needs create", [`\`${BIN} versions\` lists the saved ones; publishing one is left to a person in Tag Manager`]);
   const where = "version create";
-  const { flags, positional } = parseArgs(rest, { ...WRITE_FLAGS, workspace: "string", name: "string", full: "boolean" }, where);
+  const { flags, positional } = parseArgs(rest, { ...WRITE_FLAGS, workspace: "string", name: "string", fingerprint: "string", full: "boolean" }, where);
   const container = takeContainer(ctx, positional);
   noMore(positional, where);
   needWorkspace(flags, where);
   if (!flags.name) throw usage(`\`${where}\` needs --name <name>`);
   checkInput(flags.name);
-  checkConfirmed(ctx, flags, where, { fingerprint: false, access: "staging" });
+  checkConfirmed(ctx, flags, where, { access: "staging" });
 
   const draft = await openWorkspace(ctx, container, flags.workspace);
   const { workspace_id: id } = draft.head;
   if (flags["dry-run"]) {
-    const { view, help } = await describeDraft(ctx, draft, flags);
+    const { view, help, fingerprint } = await describeDraft(ctx, draft, flags);
     return {
       rows: "changes",
       full: flags.full,
@@ -33,12 +33,15 @@ export async function version(ctx, [action, ...rest]) {
         result: DRY_RUN,
         would: `save this draft as version \`${flags.name}\`; Live stays as it is, the Latest environment shows the new version at once`,
         deletes_workspace: `Google deletes workspace ${id} when it saves the version, and makes a new one`,
+        fingerprint,
         ...view,
-        help: [...dryRunHelp(ctx, undefined, "staging"), "What is saved is the draft as it is at that moment: changes made after this dry-run go in too", ...help],
+        help: [...dryRunHelp(ctx, { fingerprint }, "staging"), ...help],
       },
     };
   }
 
+  // Google takes no fingerprint here: compared as late as possible
+  checkFingerprint(flags, { name: draft.workspace.name, fingerprint: await readDraftFingerprint(ctx, draft) });
   process.stderr.write(`saving workspace ${id} as a version: Google deletes that workspace and makes a new one\n`);
   const made = await request(ctx, `${draft.path}:create_version`, {}, { method: "POST", body: { name: flags.name } });
   const { containerVersion: saved = {}, newWorkspacePath, compilerError, syncStatus = {} } = made;
@@ -47,8 +50,8 @@ export async function version(ctx, [action, ...rest]) {
   const { accountId, containerId } = draft.workspace;
   const link = next && `https://tagmanager.google.com/#/container/accounts/${accountId}/containers/${containerId}/workspaces/${next}`;
   const failed = compilerError ? ["Tag Manager reports a compiler error", "COMPILER_ERROR"] : syncStatus.syncError || syncStatus.mergeConflict ? [`Tag Manager reports ${syncStatus.syncError ? "an error" : "a conflict"} while syncing the draft`, "SYNC_FAILED"] : undefined;
-  if (failed || !version) {
-    const [problem, code] = failed ?? ["Tag Manager did not confirm the version", "OUTCOME_UNKNOWN"];
+  if (failed || !version || !next) {
+    const [problem, code] = failed ?? [`Tag Manager did not confirm the ${version ? "new workspace" : "version"}`, "OUTCOME_UNKNOWN"];
     throw new AxiError(`${problem}: ${version ? `version ${version} was named, but do not use it before looking at it` : "no version was named"}`, code, [
       next ? `The new workspace is ${next}: ${link}` : `No new workspace was named: see whether ${id} is still there with \`${BIN} workspaces ${container}\``,
       `Run \`${BIN} versions ${container}\` before repeating it`,
@@ -61,7 +64,7 @@ export async function version(ctx, [action, ...rest]) {
       version,
       version_name: saved.name,
       deleted_workspace_id: id,
-      new_workspace_id: next ?? `not named by Google: run \`${BIN} workspaces ${container}\``,
+      new_workspace_id: next,
       link,
       help: [`Run \`${BIN} environment point ${container} <environment> --version ${version} --dry-run\` to test it`, `Run \`${BIN} diff ${container} <older version> ${version}\` for what it holds`],
     },
@@ -94,11 +97,13 @@ function checkOwn(e) {
   if (e.type !== "user") throw refuse(`change \`${e.name}\`: it is Tag Manager's own environment (type ${e.type ?? "unknown"})`, e);
 }
 
-// Reads it again just before the write, sends the whole of it, and reads back what was stored.
-async function send(ctx, container, path, flags, changes) {
+// Reads it again just before the write, sends the whole of it, and reads back what was stored. `kept` is the version it
+// must still show: a PUT without the version would take it away.
+async function send(ctx, container, path, flags, changes, kept) {
   const now = await request(ctx, path);
   checkOwn(now);
   checkFingerprint(flags, now);
+  if (kept && now.containerVersionId !== kept) throw new AxiError(`\`${now.name}\` showed version ${kept}, and now ${shows(now)}: nothing was sent`, "CHANGED_SINCE", ["Run it with --dry-run again and look at its version"]);
   const body = sendable({ ...now, ...changes });
   await request(ctx, path, { fingerprint: now.fingerprint }, { method: "PUT", body });
   const check = `Run \`${BIN} environment show ${container} ${now.environmentId}\``;
@@ -158,7 +163,7 @@ const ACTIONS = {
       const view = { container, id: e.environmentId, name: after.name };
       if (!fields.paths.length) return { ...view, result: "it is so already: nothing to change, nothing was sent" };
       if (flags["dry-run"]) return { ...view, result: DRY_RUN, version: shows(e), fingerprint: fingerprintOf(e), fields, help: dryRunHelp(ctx, e) };
-      const stored = await send(ctx, container, path, flags, given(flags));
+      const stored = await send(ctx, container, path, flags, given(flags), e.containerVersionId);
       return { ...view, result: "environment updated", version: shows(stored), fields: differences(e, stored), link: link(stored) };
     },
   },

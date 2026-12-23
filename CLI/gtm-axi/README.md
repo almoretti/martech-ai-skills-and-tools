@@ -103,7 +103,7 @@ gtm-axi status GTM-XXXX --workspace "Checkout"              # the whole draft; p
   `workspace` takes `create`, `rename` and `sync`; `builtins` lists the built-in variables, `builtins enable` adds some.
 - **Every write needs `--yes`**, and an explicit `--workspace` (exact name or id). Look first with `--dry-run`: it shows
   the item before and after and prints its **fingerprint**, which the write must be given as `--fingerprint`. When the item changed
-  since, the write is refused. Creating something needs no fingerprint. Google itself checks it on update, rename and
+  since, the write is refused. Creating an item, a workspace or an environment and `builtins enable` need no fingerprint. Google itself checks it on update, rename and
   revert; before a delete or a sync, which take none, this tool compares it, so a change within the last seconds is not seen.
 - **Update** merges onto the item as Google holds it, hidden secrets included. `--param key=value` sets one parameter and keeps
   its type (a new one is text); `--body` takes JSON or `@file.json` in the API's form: fields replace those of the item, `parameter` entries do so by
@@ -123,7 +123,7 @@ gtm-axi status GTM-XXXX --workspace "Checkout"              # the whole draft; p
 
 ```bash
 gtm-axi version create GTM-XXXX --workspace "Checkout" --name "Checkout events" --dry-run
-gtm-axi version create GTM-XXXX --workspace "Checkout" --name "Checkout events" --yes
+gtm-axi version create GTM-XXXX --workspace "Checkout" --name "Checkout events" --yes --fingerprint 0123456789abcdef
 gtm-axi environments GTM-XXXX
 gtm-axi environment create GTM-XXXX --name "Staging" --url https://staging.example.com/ --yes
 gtm-axi environment point GTM-XXXX "Staging" --version 12 --dry-run
@@ -132,14 +132,15 @@ gtm-axi preview-link GTM-XXXX "Staging" --url https://staging.example.com/cart
 ```
 
 - **`version create`** saves a draft as a version. **Google deletes the workspace** when it does and makes a new one, which is
-  printed with the version. The dry-run shows the whole draft, what is `flagged` and its conflicts. There is no fingerprint for a whole
-  draft: what others change after the dry-run is saved too, so compare with `diff` afterwards. A compiler or sync error exits 1.
+  printed with the version. The dry-run shows the whole draft, what is `flagged` and its conflicts. Its fingerprint covers
+  every changed item of the draft: when one was changed, added or reverted since, nothing is saved. Google does not check it, so a
+  change within the last seconds is not seen. A compiler or sync error, or a reply without the version or the new workspace, exits 1.
   Live stays as it is; the Latest environment shows the new version at once.
 - **`environment point` is publishing to that environment**: every site that carries its snippet gets the version at once,
   visitors included. It needs `--yes`, the fingerprint of the dry-run and `--confirm` with the environment's exact name, and
   reads the result back.
-- `environment show`, `create` and `update` (name, description, default page). An update keeps the version. One that
-  shows a draft instead of a version cannot be updated here, as it would lose it.
+- `environment show`, `create` and `update` (name, description, default page). An update keeps the version, and stops when that is
+  no longer the one it showed. One that shows a draft instead of a version cannot be updated here, as it would lose it.
 - Only environments of type `user` are changed. Changing Live or Latest, and deleting any, is refused with the Tag Manager link.
 - **`preview-link`** prints a link that opens the page in Tag Assistant with the environment's version. **It is a secret**: whoever has it
   can see that environment. **Testing sends real data**: tags fire, and hits, conversions and orders count. Google does not document

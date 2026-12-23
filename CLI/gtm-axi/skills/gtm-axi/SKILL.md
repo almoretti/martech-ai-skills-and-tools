@@ -94,7 +94,7 @@ gtm-axi status GTM-XXXX --workspace "Checkout"   # the whole draft: fields, flag
 ## Testing on staging
 
 ```bash
-gtm-axi version create GTM-XXXX --workspace "Checkout" --name "Checkout events" --dry-run   # then --yes
+gtm-axi version create GTM-XXXX --workspace "Checkout" --name "Checkout events" --dry-run   # then --yes --fingerprint <…>
 gtm-axi environments GTM-XXXX                                                               # which version each shows
 gtm-axi environment point GTM-XXXX "Staging" --version 12 --dry-run   # then --yes --fingerprint <…> --confirm "Staging"
 gtm-axi preview-link GTM-XXXX "Staging" --url https://staging.example.com/
@@ -103,7 +103,7 @@ gtm-axi preview-link GTM-XXXX "Staging" --url https://staging.example.com/
 Same rule: dry-run, show it, wait for the user's yes for that very step. Also `environment show|create|update`.
 
 - `version create` needs `auth login --staging`. Tell the user before that Google deletes the workspace and makes a new one, and use the
-  printed `new_workspace_id` from then on. Changes made since the dry-run are saved too: check with `diff`.
+  printed `new_workspace_id` from then on. `CHANGED_SINCE` means the draft changed after the dry-run: dry-run again and show it again.
 - `environment point` is publishing to that environment: every site that carries its snippet gets the version at once. Ask which
   sites those are. `--confirm` is the name the user agreed to; never fill it in on your own.
 - Live and Latest cannot be changed here, nor an environment deleted: give the link.

@@ -102,12 +102,14 @@ const signedIn = (t, ...scopes) => {
 };
 
 const VERSION = ["version", "create", PATH, "--workspace", "Checkout", "--name", "Test"];
+const DRAFT = "39b333b3aabee9a6"; // of the draft in tagManager()
+const SAVE = [...VERSION, "--yes", "--fingerprint", DRAFT];
 const CREATE = ["environment", "create", PATH, "--name", "QA 2", "--url", "https://qa.example.com/"];
 const UPDATE = ["environment", "update", PATH, "Staging", "--description", "new"];
 const POINT = ["environment", "point", PATH, "Staging", "--version", "7"];
 const CONFIRMED = ["--yes", "--fingerprint", "54", "--confirm", "Staging"];
 const PREVIEW = ["preview-link", PATH, "Staging", "--url", "https://staging.example.com/cart?a=1&b=two words"];
-const SENT = [[VERSION, ["--yes"]], [CREATE, ["--yes"]], [UPDATE, ["--yes", "--fingerprint", "54"]], [POINT, CONFIRMED]];
+const SENT = [[VERSION, ["--yes", "--fingerprint", DRAFT]], [CREATE, ["--yes"]], [UPDATE, ["--yes", "--fingerprint", "54"]], [POINT, CONFIRMED]];
 
 test("only listed writes are sent, and none that publishes, whatever a command would ask for", async () => {
   const ctx = (write) => ({ write, env: {}, getAuthHeaders: async () => ({}), fetchImpl: async () => assert.fail("sent"), redactor: createRedactor() });
@@ -152,10 +154,10 @@ test("auth login --staging adds the versions scope, never the publish one; --wri
   scope += ` ${VERSIONS}`;
   assert.equal((await run(["auth", "login", "--staging", "--code", "c"], { env })).code, 0);
   assert.match((await run(["auth"], { env })).out, /access: staging/);
-  assert.equal((await run([...VERSION, "--yes"], { env })).code, 0);
+  assert.equal((await run(SAVE, { env })).code, 0);
 
   const write = signedIn(t, READONLY, EDIT);
-  const r = await run([...VERSION, "--yes"], { env: write });
+  const r = await run(SAVE, { env: write });
   assert.deepEqual([r.code, r.calls.length], [1, 0]);
   assert.match(r.out, /cannot save versions[\s\S]*auth login --staging/);
   assert.match((await dry(VERSION, { env: write })).help.join(), /auth login --staging/);
@@ -177,7 +179,7 @@ test("version create: says beforehand that the workspace goes, then prints the v
   const said = [];
   t.mock.method(process.stderr, "write", (s) => said.push(s));
   const gtm = tagManager((g) => (g.answer = (method) => void (method === "POST" && said.push("sent"))));
-  const r = await run([...VERSION, "--yes", "--json"], { gtm });
+  const r = await run([...SAVE, "--json"], { gtm });
   t.mock.restoreAll();
   assert.match(said[0], /Google deletes that workspace/);
   assert.equal(said[1], "sent");
@@ -189,14 +191,57 @@ test("version create: says beforehand that the workspace goes, then prints the v
 
 test("version create: a compiler or sync error, a conflict and an unconfirmed version exit 1 and name what there is", async () => {
   for (const [created, code] of [[{ compilerError: true }, "COMPILER_ERROR"], [{ syncStatus: { syncError: true } }, "SYNC_FAILED"], [{ syncStatus: { mergeConflict: true } }, "SYNC_FAILED"]]) {
-    const r = await run([...VERSION, "--yes"], { gtm: tagManager((g) => Object.assign(g.created, created)) });
+    const r = await run(SAVE, { gtm: tagManager((g) => Object.assign(g.created, created)) });
     assert.equal(r.code, 1);
     assert.match(r.out, new RegExp(code));
     assert.match(r.out, /version 8[\s\S]*new workspace is 6/);
   }
-  const empty = await run([...VERSION, "--yes"], { gtm: tagManager((g) => (g.created = {})) });
+  const empty = await run(SAVE, { gtm: tagManager((g) => (g.created = {})) });
   assert.equal(empty.code, 1);
   assert.match(empty.out, /OUTCOME_UNKNOWN/);
+});
+
+test("version create: a reply without the new workspace, or without the version, is no success", async () => {
+  for (const [edit, text] of [
+    [(made) => delete made.newWorkspacePath, /did not confirm the new workspace: version 8 was named[\s\S]*OUTCOME_UNKNOWN[\s\S]*No new workspace was named/],
+    [(made) => (made.newWorkspacePath = PATH), /did not confirm the new workspace[\s\S]*OUTCOME_UNKNOWN/],
+    [(made) => delete made.containerVersion, /did not confirm the version: no version was named[\s\S]*OUTCOME_UNKNOWN[\s\S]*new workspace is 6/],
+  ]) {
+    const r = await run(SAVE, { gtm: tagManager((g) => void edit(g.created)) });
+    assert.deepEqual([r.code, r.writes.length], [1, 1]);
+    assert.match(r.out, text);
+    assert.doesNotMatch(r.out, /version saved/);
+  }
+});
+
+test("version create: the dry-run's fingerprint is that of the whole draft, and a draft that changed since is not saved", async () => {
+  const trigger = { triggerId: "91", name: "Z", type: "click", fingerprint: "191" };
+  const two = (g) => g.changes.push({ changeStatus: "added", trigger });
+  const printed = async (edit) => (await dry(VERSION, { gtm: tagManager(edit) })).fingerprint;
+  const plan = await dry(VERSION);
+  assert.equal(plan.fingerprint, DRAFT);
+  assert.ok(plan.help.some((h) => h.includes(`--yes --fingerprint ${DRAFT}`)));
+  // neither the order of items and fields nor an unchanged item matters
+  const reordered = (g) => {
+    two(g);
+    g.changes = [{ changeStatus: "none", tag: g.version.tag[0] }, ...g.changes.reverse().map((x) => Object.fromEntries(Object.entries(x).reverse()))];
+  };
+  assert.equal(await printed(reordered), await printed(two));
+
+  const changed = [
+    two,
+    (g) => (g.changes = []),
+    (g) => (g.changes[0].tag.fingerprint = "99"),
+    (g) => (g.changes[0].changeStatus = "deleted"),
+    (g) => g.changes.push({ changeStatus: "added", somethingNew: { name: "x", fingerprint: "1" } }),
+  ];
+  for (const edit of changed) {
+    const r = await run(SAVE, { gtm: tagManager((g) => void edit(g)) });
+    assert.deepEqual([r.code, r.writes.length], [1, 0]);
+    assert.match(r.out, /`?Checkout`? changed since that dry-run: nothing was sent[\s\S]*CHANGED_SINCE/);
+  }
+  const r = await run(SAVE);
+  assert.deepEqual(r.calls.slice(-2).map((c) => c.path), [`${PATH}/workspaces/3/status`, `${PATH}/workspaces/3:create_version`]);
 });
 
 test("no write is repeated after a 5xx, nor a version after a quota refusal; the message says where to look", async () => {
@@ -205,9 +250,9 @@ test("no write is repeated after a 5xx, nor a version after a quota refusal; the
     assert.deepEqual([r.code, r.writes.length], [1, 1]);
     assert.match(r.out, argv === VERSION ? /OUTCOME_UNKNOWN[\s\S]*gtm-axi versions accounts/ : /OUTCOME_UNKNOWN[\s\S]*gtm-axi environments accounts/);
   }
-  const quota = await run([...VERSION, "--yes"], { gtm: refusing(tagManager(), 429) });
+  const quota = await run(SAVE, { gtm: refusing(tagManager(), 429) });
   assert.equal(quota.writes.length, 1);
-  assert.match((await run([...VERSION, "--yes"], { gtm: refusing(tagManager(), 403) })).out, /Approve access[\s\S]*auth login --staging/);
+  assert.match((await run(SAVE, { gtm: refusing(tagManager(), 403) })).out, /Approve access[\s\S]*auth login --staging/);
 });
 
 test("environment create and update send allowed fields only, and an update keeps the rest", async () => {
@@ -226,6 +271,15 @@ test("environment create and update send allowed fields only, and an update keep
   const draft = tagManager((g) => delete g.environments[2].containerVersionId);
   const cut = await run([...UPDATE, "--yes", "--fingerprint", "54"], { gtm: draft });
   assert.deepEqual([cut.code, cut.writes.length], [1, 0]);
+});
+
+test("environment update stops when the last read lacks the version the list showed, or has another", async () => {
+  for (const containerVersionId of [undefined, "7"]) {
+    const gtm = tagManager((g) => (g.answer = (method, path) => method === "GET" && path.endsWith("/environments/4") && { body: { ...g.environments[2], containerVersionId } }));
+    const r = await run([...UPDATE, "--yes", "--fingerprint", "54"], { gtm });
+    assert.deepEqual([r.code, r.writes.length], [1, 0]);
+    assert.match(r.out, /showed version 5, and now (none|7)[\s\S]*CHANGED_SINCE/);
+  }
 });
 
 test("environment point: old and new version, the warning, the exact name, and no workspaceId", async () => {

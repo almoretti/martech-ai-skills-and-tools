@@ -1,4 +1,5 @@
 // Workspaces, Tag Manager's drafts: finding one, what it changes, and creating, renaming and syncing it.
+import { createHash } from "node:crypto";
 import { AxiError } from "axi-sdk-js";
 import { BIN, noMore, parseArgs, takeContainer, usage } from "./args.js";
 import { ENTITIES, fieldChanges } from "./compare.js";
@@ -45,6 +46,16 @@ const entityOf = (change) => {
   return key && { key, item, idKey, id: change[key][idKey], entity: change[key], added: change.changeStatus === "added", deleted: change.changeStatus === "deleted" };
 };
 
+const sorted = (_key, v) => (v !== null && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v);
+
+// Google gives a draft no fingerprint that covers its items, so this makes one: over all of every changed item, its own
+// fingerprint included, in any order. Kinds of items this tool does not know count too.
+const draftFingerprint = (state) => {
+  const changes = (state.workspaceChange ?? []).filter((x) => x.changeStatus !== "none").map((x) => JSON.stringify(x, sorted));
+  return createHash("sha256").update(JSON.stringify(changes.sort())).digest("hex").slice(0, 16);
+};
+export const readDraftFingerprint = async (ctx, { path }) => draftFingerprint(await request(ctx, `${path}/status`));
+
 // The draft's changes, with the newest saved version before and after them: Google gives neither the draft's own base
 // nor the old values.
 export async function readDraft(ctx, { parent, path }) {
@@ -62,7 +73,7 @@ export async function readDraft(ctx, { parent, path }) {
     x.before = version[x.key]?.find((e) => e[x.idKey] === x.id);
     after[x.key] = [...(after[x.key] ?? []).filter((e) => e[x.idKey] !== x.id), ...(x.deleted ? [] : [x.entity])];
   }
-  return { from: indexContainer(version), to: indexContainer(after), changes, conflicts: state.mergeConflict ?? [] };
+  return { from: indexContainer(version), to: indexContainer(after), changes, conflicts: state.mergeConflict ?? [], fingerprint: draftFingerprint(state) };
 }
 
 export const LATEST_NOTE = "before is the newest saved version: when others saved one since this draft was last synced, their changes show here too";
@@ -76,13 +87,14 @@ const RESOLVE = "Conflicts are resolved in Tag Manager: open `link`";
 
 // The whole draft for reading: what it changes, what to look at in it, its conflicts.
 export async function describeDraft(ctx, draft, { full }) {
-  const { from, to, changes, conflicts } = await readDraft(ctx, draft);
+  const { from, to, changes, conflicts, fingerprint } = await readDraft(ctx, draft);
   const rows = changes.map(({ key, item, id, entity, before, deleted }) => {
     const after = deleted ? undefined : entity;
     return { change: deleted ? "deleted" : before ? "changed" : "added", item, id, name: entity.name ?? "", flagged: risks(to, key, before, after), fields: fieldChanges(from, to, before ?? (deleted ? entity : undefined), after) };
   });
   const count = (change) => rows.filter((r) => r.change === change).length;
   return {
+    fingerprint,
     view: {
       compared_with: { version: from.version.containerVersionId ?? "none saved yet", name: from.version.name ?? "" },
       note: LATEST_NOTE,

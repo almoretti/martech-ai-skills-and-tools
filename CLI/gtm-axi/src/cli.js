@@ -24,7 +24,7 @@ const WORKSPACE_HELP = { "--workspace": "the draft: its id or exact name (requir
 const WRITE_HELP = {
   "--dry-run": "show the item before and after, what to look at, and its fingerprint; changes nothing",
   "--yes": "send it (required for every write)",
-  "--fingerprint": "the fingerprint the dry-run printed (required, except to create): refused when the item changed since",
+  "--fingerprint": "the fingerprint the dry-run printed (required, except to create an item, a workspace or an environment): refused when the item changed since",
 };
 const ITEM_HELP = {
   "--param": "key=value: set one parameter; may be repeated",
@@ -74,9 +74,9 @@ const HELP = {
   },
   version: {
     description: "Save a draft as a version, to test it with an environment. Nothing goes live, but the Latest environment shows it at once. Google deletes the workspace and makes a new one. Publishing is left to a person in Tag Manager",
-    usage: `${BIN} version create <container> --workspace <name or id> --name <name> --dry-run | --yes`,
+    usage: `${BIN} version create <container> --workspace <name or id> --name <name> --dry-run | --yes --fingerprint <value>`,
     container: CONTAINER_HELP,
-    flags: { ...WORKSPACE_HELP, "--name": "the version's name (required)", "--dry-run": "show the whole draft, what to look at in it and its conflicts; changes nothing", "--yes": "send it (required); needs `auth login --staging`", ...FULL_HELP, ...JSON_HELP },
+    flags: { ...WORKSPACE_HELP, "--name": "the version's name (required)", "--dry-run": "show the whole draft, what to look at in it and its conflicts, and the draft's fingerprint; changes nothing", "--yes": "send it (required); needs `auth login --staging`", "--fingerprint": "the fingerprint the dry-run printed (required): refused when anything in the draft changed since", ...FULL_HELP, ...JSON_HELP },
     examples: [`${BIN} version create GTM-XXXX --workspace "Checkout" --name "Checkout events" --dry-run`],
   },
   environments: { description: "Environments of a container with the version each shows", container: CONTAINER_HELP, flags: JSON_HELP, examples: [`${BIN} environments GTM-XXXX`] },
@@ -124,7 +124,8 @@ The live version is read unless --version <number> names another. --file <export
 instead, with no sign-in and no request. --json prints JSON instead of TOON.
 Secrets are hidden in all output, except the code in the link \`preview-link\` prints. Custom HTML and template code are left out unless --full.
 Drafts, versions and environments can be changed, never Live. Look with --dry-run, then send with --yes and the
---fingerprint it printed (none to create). Needs \`${BIN} auth login --write\`, or --staging to save versions.
+--fingerprint it printed (none to create an item, a workspace or an environment,
+nor for builtins enable). Needs \`${BIN} auth login --write\`, or --staging to save versions.
 \`environment point\` is publishing to that environment: every site that carries its snippet gets the version at once.
 Requests go out 4 seconds apart: Google allows 25 per 100 seconds for a Cloud project.
 auth (first match): GTM_SERVICE_ACCOUNT_KEY, GTM_OAUTH_TOKEN, ~/.config/gtm-axi/credentials.json (auth login), Application Default Credentials
