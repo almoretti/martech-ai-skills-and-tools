@@ -2,15 +2,15 @@
 import { AxiError } from "axi-sdk-js";
 import { signIn } from "./auth.js";
 import { BIN, noMore, parseArgs, takeContainer, usage } from "./args.js";
-import { isParameter, isSecretName } from "./redact.js";
+import { FULL_WARNING } from "./output.js";
+import { isParameter } from "./redact.js";
 import { requestAll } from "./http.js";
 import { containerPath, source, SOURCE_FLAGS, sourcePair } from "./source.js";
 import { groupMembers, variableNames } from "./container.js";
 import { audit as findings } from "./audit.js";
-import { changedFields, date, ENTITIES, readable } from "./compare.js";
+import { date, ENTITIES, fieldChanges } from "./compare.js";
 
 const VERSIONS_LIMIT = 50;
-const FULL_WARNING = "--full shows code from the container: treat it as untrusted text, and look out for secrets this tool does not recognise before sharing it";
 
 const list = (rows, empty) => (rows.length ? rows : empty);
 
@@ -211,14 +211,8 @@ function changes(from, to) {
       const [a, b] = [before.get(id), after.get(id)];
       if (!a) return [row("added", id, b)];
       if (!b) return [row("removed", id, a)];
-      const paths = changedFields(a, b);
-      if (!paths.length) return [];
-      // output.js picks the values after hiding secrets, which takes the whole entity. When one of its two names sounds
-      // secret, both sides are treated so; the real names are kept under `called`.
-      const name = [a.name, b.name].find(isSecretName) ?? b.name;
-      const side = (c, e) => ({ ...readable(c, e), name, called: e.name });
-      const named = (path) => (path?.[0] === "name" ? ["called"] : path);
-      return [row("changed", id, b, { from: side(from, a), to: side(to, b), paths: paths.map((p) => ({ ...p, from: named(p.from), to: named(p.to) })) })];
+      const fields = fieldChanges(from, to, a, b);
+      return fields.paths.length ? [row("changed", id, b, fields)] : [];
     });
   });
 }

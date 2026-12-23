@@ -24,7 +24,8 @@ export function parseArgs(args, valid, where) {
     }
     value ??= args[++i];
     if (!value) throw usage(`--${name} needs a value`, [`Run \`${BIN} ${where} --help\``]);
-    flags[name] = value;
+    if (valid[name] === "strings") (flags[name] ??= []).push(value);
+    else flags[name] = value;
   }
   return { flags, positional };
 }

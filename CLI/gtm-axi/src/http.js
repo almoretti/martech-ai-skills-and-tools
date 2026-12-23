@@ -28,18 +28,31 @@ function refusal(status, error = {}) {
   };
 }
 
-export async function request(ctx, path, query = {}) {
-  const authHeaders = await (ctx.authHeaders ??= ctx.getAuthHeaders(ctx.env)); // one token serves the whole run
-  const search = new URLSearchParams(Object.entries(query).filter(([, v]) => v !== undefined)).toString();
+const DRAFT = /^(accounts\/\d+\/containers\/\d+)\/workspaces(?:$|\/(\d+))/;
+
+// Whether a write whose answer never came was done is unknown: repeating it could do it twice.
+function unknownOutcome(path, what) {
+  const [, container, workspace] = DRAFT.exec(path);
+  return new AxiError(`${what}; the change may or may not have been made, and was not sent again`, "OUTCOME_UNKNOWN", [
+    `Check before repeating it: \`${workspace ? `${BIN} status ${container} --workspace ${workspace}` : `${BIN} workspaces ${container}`}\``,
+  ]);
+}
+
+export async function request(ctx, path, query = {}, { method = "GET", body } = {}) {
+  const write = method !== "GET";
+  if (write && !(ctx.write && DRAFT.test(path))) throw new Error(`refused ${method} ${path}: only confirmed writes to a workspace are sent`);
+  const authHeaders = await (ctx.authHeaders ??= ctx.getAuthHeaders(ctx.env, ctx.write)); // one token serves the whole run
+  const search = new URLSearchParams(Object.entries(query).flatMap(([k, v]) => (v === undefined ? [] : [v].flat().map((x) => [k, x])))).toString();
   const url = `${API}/${path}${search ? `?${search}` : ""}`;
   for (let attempt = 0; ; attempt++) {
     await pace(ctx);
     let res;
     let text;
     try {
-      res = await ctx.fetchImpl(url, { method: "GET", headers: { ...authHeaders, Accept: "application/json" } });
+      res = await ctx.fetchImpl(url, { method, headers: { ...authHeaders, Accept: "application/json", ...(body && { "Content-Type": "application/json" }) }, ...(body && { body: JSON.stringify(body) }) });
       text = await res.text();
     } catch (err) {
+      if (write) throw unknownOutcome(path, `lost the connection to the Tag Manager API: ${err.message}`);
       if (attempt < 3) {
         await ctx.sleep(SERVER_WAITS[attempt] * 1000);
         continue;
@@ -50,13 +63,16 @@ export async function request(ctx, path, query = {}) {
     try {
       data = text ? JSON.parse(text) : {};
     } catch {
+      if (res.ok && write) throw unknownOutcome(path, "the Tag Manager API sent a reply that is not JSON");
       if (res.ok) throw new AxiError(`Tag Manager API sent a reply that is not JSON: ${text.slice(0, 300)}`, "BAD_RESPONSE");
     }
     ctx.redactor.learn(data);
     if (res.ok) return data;
 
     const { quota, daily, disabled } = refusal(res.status, data.error);
-    const waits = quota ? (daily ? [] : QUOTA_WAITS) : [500, 502, 503, 504].includes(res.status) ? SERVER_WAITS : [];
+    if (write && res.status >= 500) throw unknownOutcome(path, `Tag Manager API ${res.status}: ${data.error?.message || "server error"}`);
+    // Google checks no fingerprint on DELETE: after a wait the item may be another than the one just compared
+    const waits = quota ? (daily || method === "DELETE" ? [] : QUOTA_WAITS) : [500, 502, 503, 504].includes(res.status) ? SERVER_WAITS : [];
     if (attempt < waits.length) {
       const asked = Number(res.headers?.get?.("retry-after")) || 0;
       // a short Retry-After does not outlast the 100 seconds the quota is counted over
@@ -75,7 +91,10 @@ export async function request(ctx, path, query = {}) {
     const help = [];
     if (res.status === 401) help.push(`Credentials were rejected: run \`${BIN} auth login\` again`);
     if (disabled) help.push("Enable the Tag Manager API in the credentials' Cloud project");
-    else if (res.status === 403) help.push(`This account has no access to it: run \`${BIN} accounts\` to see what it can read`, `If the sign-in lacks the Tag Manager scope, run \`${BIN} auth login\``);
+    else if (res.status === 403 && write) {
+      help.push("Changing a draft takes Edit access to the container (Tag Manager: Admin, User Management), for a service account's email too", `and a sign-in with the edit scope: \`${BIN} auth login --write\`; gcloud's own login needs https://www.googleapis.com/auth/tagmanager.edit.containers among its --scopes`);
+    } else if (res.status === 403) help.push(`This account has no access to it: run \`${BIN} accounts\` to see what it can read`, `If the sign-in lacks the Tag Manager scope, run \`${BIN} auth login\``);
+    if (write && ([409, 412].includes(res.status) || /fingerprint/i.test(msg))) help.push("The item changed since the dry-run: run it with --dry-run again and use the new fingerprint");
     if (res.status === 404) help.push(`Run \`${BIN} accounts\` and \`${BIN} containers <account>\` to see what this account can read`);
     throw new AxiError(`Tag Manager API ${res.status}: ${msg}`, `HTTP_${res.status}`, help);
   }

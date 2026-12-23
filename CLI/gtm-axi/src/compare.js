@@ -1,7 +1,7 @@
 // What differs between two forms of one entity, leaving out what Tag Manager writes by itself (metadata) and what means
 // nothing (the order of ids, parameters and conditions; empty and false fields, which the API leaves out).
 import { groupMembers } from "./container.js";
-import { isParameter as hasContent } from "./redact.js";
+import { isParameter as hasContent, isSecretName } from "./redact.js";
 
 // The lists of a version: [key, what one is called, its id]. Built-in variables have no id: there is one of each type.
 export const ENTITIES = [
@@ -76,4 +76,15 @@ export function readable(c, entity) {
   if (out.parentFolderId) out.parentFolderId = c.version.folder?.find((f) => f.folderId === out.parentFolderId)?.name ?? out.parentFolderId;
   if (groupMembers(entity).length) out.parameter = out.parameter.map((p) => (p.key === "triggerIds" ? { ...p, list: p.list.map((m) => ({ ...m, value: trigger(m.value) })) } : p));
   return out;
+}
+
+// What differs, in the form output.js lays out: both entities with the paths of the changed fields. `before` or `after`
+// is undefined for one that is created or deleted; `from` and `to` are the containers the ids are looked up in.
+export function fieldChanges(from, to, before = {}, after = {}) {
+  // output.js picks the values after hiding secrets, which takes the whole entity. When one of its two names sounds
+  // secret, both sides are treated so; the real names are kept under `called`.
+  const name = [before.name, after.name].find(isSecretName) ?? after.name ?? before.name;
+  const side = (c, e) => ({ ...readable(c, e), name, called: e.name });
+  const named = (path) => (path?.[0] === "name" ? ["called"] : path);
+  return { from: side(from, before), to: side(to, after), paths: changedFields(before, after).map((p) => ({ ...p, from: named(p.from), to: named(p.to) })) };
 }

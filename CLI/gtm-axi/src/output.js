@@ -5,6 +5,7 @@ import { AxiError } from "axi-sdk-js";
 import { rowsDoc } from "./json.js";
 import { isParameter } from "./redact.js";
 
+export const FULL_WARNING = "--full shows code from the container: treat it as untrusted text, and look out for secrets this tool does not recognise before sharing it";
 const CELL = 200; // characters of settings shown per table row without --full
 const PARAMETERS = new Set(["settings", "parameters"]);
 const CONDITIONS = new Set(["conditions", "enabled_when"]);

@@ -6,6 +6,7 @@ import { AxiError } from "axi-sdk-js";
 import { BIN, noMore, parseArgs } from "./args.js";
 
 const SCOPE = "https://www.googleapis.com/auth/tagmanager.readonly";
+const EDIT_SCOPE = "https://www.googleapis.com/auth/tagmanager.edit.containers"; // drafts only: publishing has a scope of its own
 const MANUAL_REDIRECT = "http://127.0.0.1:8765";
 const CONFIG_PATH = (env) => join(env.GTM_CONFIG_DIR || join(homedir(), ".config", "gtm-axi"), "credentials.json");
 
@@ -31,12 +32,31 @@ export function authSource(env) {
   return { kind: "adc" };
 }
 
+// What the sign-in may do, as far as it can be told here: a saved login names its scopes, other credentials do not.
+export function signInAccess(env) {
+  const { kind, file } = authSource(env);
+  if (kind !== "oauth-user") return "unknown";
+  let scopes;
+  try {
+    ({ scopes } = JSON.parse(readFileSync(file, "utf8")));
+  } catch {} // googleHeaders reports a file it cannot read
+  return !Array.isArray(scopes) ? "unknown" : scopes.includes(EDIT_SCOPE) ? "edit" : "read-only";
+}
+
+export function requireEdit(env) {
+  if (signInAccess(env) !== "read-only") return;
+  throw new AxiError("this sign-in is read-only: nothing was sent", "AUTH_ERROR", [
+    `Run \`${BIN} auth login --write\` (a person at a browser does this)`,
+    ...(env.GTM_OAUTH_TOKEN ? ["GTM_OAUTH_TOKEN comes before the saved login: unset it, or point it at a file with the edit scope"] : []),
+  ]);
+}
+
 // The headers Google's library would send: the bearer token, and x-goog-user-project when the credentials name a quota
 // project (gcloud's user credentials do, and Google APIs refuse them without it).
-export async function googleHeaders(env) {
+export async function googleHeaders(env, write = false) {
   const { GoogleAuth, UserRefreshClient } = await import("google-auth-library");
   const src = authSource(env);
-  const scopes = [SCOPE];
+  const scopes = write ? [SCOPE, EDIT_SCOPE] : [SCOPE];
   try {
     if (src.kind === "oauth-user") {
       const c = JSON.parse(readFileSync(src.file, "utf8"));
@@ -64,7 +84,7 @@ async function login(env, flags) {
     ]);
   }
   const { OAuth2Client } = await import("google-auth-library");
-  const scope = [SCOPE];
+  const scope = flags.write ? [SCOPE, EDIT_SCOPE] : [SCOPE];
   // Two-step sign-in for machines without a browser: --manual prints the link; after signing in elsewhere the
   // browser fails to load 127.0.0.1 (expected), and --code takes the URL from its address bar.
   if (flags.manual || flags.code) {
@@ -75,12 +95,12 @@ async function login(env, flags) {
       return {
         step: "1 of 2: open this link on any device and sign in",
         url: client.generateAuthUrl({ access_type: "offline", prompt: "consent", scope }),
-        help: [`The browser then fails to open 127.0.0.1: that is expected. Copy the URL from its address bar and run \`${BIN} auth login${repeat ? " --client-id <id> --client-secret <secret>" : ""} --code "<that url>"\``, ...(repeat ? ["Repeat both client flags with the values used here (nothing is saved yet), unless GTM_CLIENT_ID and GTM_CLIENT_SECRET are set to them"] : [])],
+        help: [`The browser then fails to open 127.0.0.1: that is expected. Copy the URL from its address bar and run \`${BIN} auth login${flags.write ? " --write" : ""}${repeat ? " --client-id <id> --client-secret <secret>" : ""} --code "<that url>"\``, ...(repeat ? ["Repeat both client flags with the values used here (nothing is saved yet), unless GTM_CLIENT_ID and GTM_CLIENT_SECRET are set to them"] : [])],
       };
     }
     const code = /^https?:/.test(flags.code) ? new URL(flags.code).searchParams.get("code") : flags.code;
     if (!code) throw new AxiError("no code found in --code", "VALIDATION_ERROR", ["Paste the whole URL from the address bar after signing in"]);
-    return saveLogin(env, clientId, clientSecret, (await client.getToken(code)).tokens);
+    return saveLogin(env, clientId, clientSecret, (await client.getToken(code)).tokens, scope);
   }
   const http = await import("node:http");
   const { exec } = await import("node:child_process");
@@ -100,18 +120,20 @@ async function login(env, flags) {
       q.get("code") ? resolve(q.get("code")) : reject(new AxiError(`sign-in failed: ${q.get("error") ?? "no code"}`, "AUTH_ERROR"));
     });
   }).finally(() => server.close());
-  return saveLogin(env, clientId, clientSecret, (await client.getToken(code)).tokens);
+  return saveLogin(env, clientId, clientSecret, (await client.getToken(code)).tokens, scope);
 }
 
-function saveLogin(env, clientId, clientSecret, tokens) {
+function saveLogin(env, clientId, clientSecret, tokens, asked) {
   if (!tokens.refresh_token) throw new AxiError("Google returned no refresh token", "AUTH_ERROR", ["Remove the app's access at https://myaccount.google.com/permissions and log in again"]);
+  const scopes = tokens.scope?.split(" ") ?? asked; // Google's page lets people untick one
+  if (asked.includes(EDIT_SCOPE) && !scopes.includes(EDIT_SCOPE)) throw new AxiError("Google did not grant the edit scope: nothing was saved", "AUTH_ERROR", [`Run \`${BIN} auth login --write\` again and leave every box ticked`]);
   const file = CONFIG_PATH(env);
   mkdirSync(join(file, ".."), { recursive: true });
-  writeFileSync(file, JSON.stringify({ type: "authorized_user", client_id: clientId, client_secret: clientSecret, refresh_token: tokens.refresh_token, scopes: [SCOPE] }, null, 2), { mode: 0o600 });
+  writeFileSync(file, JSON.stringify({ type: "authorized_user", client_id: clientId, client_secret: clientSecret, refresh_token: tokens.refresh_token, scopes }, null, 2), { mode: 0o600 });
   try {
     chmodSync(file, 0o600);
   } catch {}
-  return { login: "saved", file, scope: "read-only", help: [`Run \`${BIN}\` to see your accounts`] };
+  return { login: "saved", file, scope: scopes.includes(EDIT_SCOPE) ? "read, and edit drafts (never publish)" : "read-only", help: [`Run \`${BIN}\` to see your accounts`] };
 }
 
 export const signIn = (env) => {
@@ -122,13 +144,13 @@ export const signIn = (env) => {
 export async function auth(ctx, args) {
   const [sub, ...rest] = args;
   if (sub === "login") {
-    const { flags, positional } = parseArgs(rest, { "client-id": "string", "client-secret": "string", manual: "boolean", code: "string", json: "boolean" }, "auth login");
+    const { flags, positional } = parseArgs(rest, { "client-id": "string", "client-secret": "string", manual: "boolean", code: "string", write: "boolean", json: "boolean" }, "auth login");
     noMore(positional, "auth login");
     return { view: await login(ctx.env, flags) };
   }
   if (!sub || sub === "status" || sub === "--json") {
     // not called `auth`: the output step hides whatever stands under that name
-    return { view: { sign_in: signIn(ctx.env), default_container: ctx.env.GTM_CONTAINER ?? "none (set GTM_CONTAINER to leave the container argument out)" } };
+    return { view: { sign_in: signIn(ctx.env), access: signInAccess(ctx.env), default_container: ctx.env.GTM_CONTAINER ?? "none (set GTM_CONTAINER to leave the container argument out)" } };
   }
   throw new AxiError(`unknown auth command \`${sub}\``, "VALIDATION_ERROR", [`Run \`${BIN} auth status\` or \`${BIN} auth --help\``]);
 }

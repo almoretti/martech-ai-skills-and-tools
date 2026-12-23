@@ -45,6 +45,17 @@ export const variableNames = (entity) => references(entity).filter((name) => !na
 
 export const groupMembers = (trigger) => (trigger.type === "triggerGroup" ? (trigger.parameter?.find((p) => p.key === "triggerIds")?.list ?? []).map((m) => m.value) : []);
 
+// Triggers without a condition that fire on every page: page views and the like, custom events that every page sends,
+// and groups of nothing else.
+const PAGE_TRIGGERS = new Set(["pageview", "domReady", "windowLoaded", "init", "consentInit", "always", "serverPageview"]);
+const PAGE_EVENT = /^\^?(?:gtm\.(?:js|dom|load|init|init_consent)|\.[*+])\$?$/;
+export function firesEverywhere(trigger, byId = new Map()) {
+  if (trigger.filter?.length) return false;
+  if (trigger.type === "customEvent") return (trigger.customEventFilter ?? []).some((f) => f.parameter?.some((p) => p.key === "arg1" && PAGE_EVENT.test(p.value ?? "")));
+  const members = groupMembers(trigger);
+  return PAGE_TRIGGERS.has(trigger.type) || (members.length > 0 && members.every((id) => (byId.has(id) ? byId.get(id).type !== "triggerGroup" && firesEverywhere(byId.get(id), byId) : !(Number(id) < FIRST_BUILT_IN_TRIGGER))));
+}
+
 export function indexContainer(version) {
   const [tags, triggers, variables, builtIns, templates] = ["tag", "trigger", "variable", "builtInVariable", "customTemplate"].map((k) => version[k] ?? []);
   const contexts = version.container?.usageContext ?? ["web"];
@@ -55,6 +66,8 @@ export function indexContainer(version) {
     version, tags, triggers, variables, builtIns, templates, templateOf,
     kind: (entity) => KINDS[entity.type] ?? (entity.type?.startsWith("cvt_") ? `Template: ${templateOf(entity)?.name ?? "not found"}` : entity.type),
     trigger: (id) => triggerById.get(id),
+    // every built-in trigger fires on all pages, or on all events of a server container
+    everyPage: (id) => (triggerById.has(id) ? firesEverywhere(triggerById.get(id), triggerById) : !(Number(id) < FIRST_BUILT_IN_TRIGGER)),
     hasTrigger: (id) => triggerById.has(id) || !(Number(id) < FIRST_BUILT_IN_TRIGGER),
     triggerName(id) {
       if (triggerById.has(id)) return triggerById.get(id).name;

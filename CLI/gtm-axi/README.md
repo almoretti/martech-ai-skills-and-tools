@@ -1,7 +1,8 @@
 # gtm-axi
 
 An [AXI](https://axi.md) for **Google Tag Manager** (API v2), built for AI agents and usable by humans.
-Read-only: it asks for the `tagmanager.readonly` scope and sends only GET requests.
+It reads containers and, only with `--yes`, edits drafts (workspaces). It never touches the live version: no command saves a
+version or publishes. The sign-in is read-only unless you ask for `auth login --write`.
 
 > **Not yet run against a live container.** Request paths were checked against Google's discovery document, and the tests
 > use mocks and a made-up export. Compare the first results with Tag Manager.
@@ -11,6 +12,7 @@ Read-only: it asks for the `tagmanager.readonly` scope and sends only GET reques
   triggers, exceptions, setup and teardown tags, consent and variables, all by name.
 - **Comparing and checking** (experimental): `diff` lists what changed between two versions, `audit` what is worth checking in
   a web container.
+- **Editing a draft**: tags, triggers, variables, built-in variables and workspaces, see [below](#editing-a-draft).
 - **The live version** is read by default; `--version <number>` reads another.
 - **`--file <export.json>`** reads a Tag Manager export (Admin, Export Container): no sign-in and no request.
 - **`--json`** on every read command prints one JSON document instead of TOON.
@@ -20,7 +22,8 @@ Read-only: it asks for the `tagmanager.readonly` scope and sends only GET reques
   another and expect retries (`retry 1: HTTP 403 (quota), waiting 8s`) when several follow closely. Google reports a used-up quota as a 403, like a refusal: this tool retries the
   first (`QUOTA_EXCEEDED` when it gives up, after two minutes) and not the second (`HTTP_403`).
 
-Left out: zones, folders, destinations, user permissions, and all writes. The clients and transformations of a server container
+Left out: zones, folders, destinations, user permissions, templates, saving and publishing versions, bulk updates, and resolving
+conflicts (the draft's Tag Manager link is given instead). The clients and transformations of a server container
 are only counted.
 
 ## Install
@@ -36,7 +39,7 @@ npm link            # puts `gtm-axi` on the PATH
 Not needed with `--file`. Otherwise the first match wins:
 
 1. `GTM_SERVICE_ACCOUNT_KEY`: path to a service-account JSON key; give the service account's email Read access in Tag Manager
-   (Admin, User Management).
+   (Admin, User Management), or Edit access to change drafts.
 2. `GTM_OAUTH_TOKEN`: path to an authorized-user JSON (`client_id`, `client_secret`, `refresh_token`).
 3. `~/.config/gtm-axi/credentials.json`, written by `gtm-axi auth login`.
 4. Application Default Credentials (`gcloud auth application-default login --scopes=https://www.googleapis.com/auth/tagmanager.readonly,https://www.googleapis.com/auth/cloud-platform`).
@@ -50,6 +53,10 @@ gtm-axi                 # lists your accounts
 `gtm-axi auth login --manual` prints a link to open on any device; after signing in, the page fails to load `127.0.0.1`
 (expected): pass the URL from the address bar to `gtm-axi auth login --code "<url>"`, repeating both client flags unless the
 two variables are set: nothing is saved before that step.
+
+`auth login --write` also asks for `tagmanager.edit.containers`, which edits drafts and cannot publish. A saved read-only login
+is refused before any request of a write; a service account's rights are known only to Google, which answers 403 when they do
+not suffice. For gcloud credentials, add that scope to `--scopes`.
 
 Enable the **Tag Manager API** in the GCP project of the OAuth client or service account. With gcloud credentials that is their
 quota project (`gcloud auth application-default set-quota-project <project>`).
@@ -78,6 +85,36 @@ Added, removed and changed entities, matched by id, with each changed field befo
 `parameter.<key>`). The version saved before the live one may never have been published. Left out as no change: fingerprints,
 paths and links, the order of ids, conditions and parameters, and empty fields. A secret that changed is listed with both values
 hidden; code is listed as changed and shown with `--full`.
+
+### Editing a draft
+
+```bash
+gtm-axi workspaces GTM-XXXX
+gtm-axi workspace create GTM-XXXX --name "Checkout" --yes
+gtm-axi tag update GTM-XXXX "GA4 - purchase" --workspace "Checkout" --param eventName=order --dry-run
+gtm-axi tag update GTM-XXXX "GA4 - purchase" --workspace "Checkout" --param eventName=order --yes --fingerprint 1700000000000
+gtm-axi status GTM-XXXX --workspace "Checkout"              # the whole draft; publish it in Tag Manager
+```
+
+- `tag`, `trigger` and `variable` take `create`, `update`, `delete` and `revert`; `tag` also `pause` and `unpause`.
+  `workspace` takes `create`, `rename` and `sync`; `builtins` lists the built-in variables, `builtins enable` adds some.
+- **Every write needs `--yes`**, and an explicit `--workspace` (exact name or id). Look first with `--dry-run`: it shows
+  the item before and after and prints its **fingerprint**, which the write must be given as `--fingerprint`. When the item changed
+  since, the write is refused. Creating something needs no fingerprint. Google itself checks it on update, rename and
+  revert; before a delete or a sync, which take none, this tool compares it, so a change within the last seconds is not seen.
+- **Update** merges onto the item as Google holds it, hidden secrets included. `--param key=value` sets one parameter and keeps
+  its type (a new one is text); `--body` takes JSON or `@file.json` in the API's form: fields replace those of the item, `parameter` entries do so by
+  key. It cannot remove a parameter. A value holding `[REDACTED by gtm-axi]` or the text shown for left-out code is refused.
+- **Delete** lists what refers to the item and needs `--force` when something does; so does reverting an item added in the draft.
+- **Renaming** a variable or tag does not change the `{{name}}` or the setup tag elsewhere that refers to it, as far as is known.
+- **No write is repeated** after a lost connection or a server error: `OUTCOME_UNKNOWN` means it may have been done, so look at
+  `status` first. Quota refusals are waited out, except for a delete.
+- `flagged` in a dry-run and in `status` names custom HTML, custom JavaScript, hosts the item did not mention before ("new script
+  host"), triggers that fire on all pages and changed consent settings. Nothing flagged does not mean harmless: a trigger
+  whose condition is always true, or an address put together in code, is not recognised.
+- `status` compares the draft with the newest saved version. Google does not tell which version the draft started from, so in a
+  draft that is not synced, other people's changes show as well.
+- Deleting a workspace is refused, with its Tag Manager link.
 
 ### Things to check: `audit`
 
@@ -122,7 +159,8 @@ npm test      # mocked API and token: no credentials or network needed
 ```
 
 `src/`: `http.js` and `auth.js` (requests, sign-in), `source.js` (live, version or file), `container.js` (a version and its
-references), `compare.js` (what differs between two entities), `audit.js` (the checks), `commands.js` (raw data in, raw view out), `redact.js` and `output.js` (the only way out).
+references), `compare.js` (what differs between two entities), `audit.js` (the checks), `commands.js` (raw data in, raw view out), `workspace.js` (drafts), `write.js` (the one writer for tags, triggers and variables),
+`confirm.js` (what a write needs first), `risks.js` (what is flagged), `redact.js` and `output.js` (the only way out).
 `test/fixtures/web-container-export.json` is a made-up web container.
 
 See `NOTICE` for credits.

@@ -1,7 +1,7 @@
 // Things in a web container worth checking. Only what the version itself proves is listed: what a rule cannot know for
 // sure (a reference inside template code, a gallery template that is not found) is left out.
 import { groupMembers, references } from "./container.js";
-import { sameness } from "./compare.js";
+import { ENTITIES, sameness } from "./compare.js";
 
 const ID = { tag: "tagId", trigger: "triggerId", variable: "variableId", zone: "zoneId" };
 const label = (item, e) => `${item} ${e.name} (${e[ID[item]]})`;
@@ -22,6 +22,17 @@ function idsUsed(version) {
   visit(version);
   (version.trigger ?? []).flatMap(groupMembers).forEach((id) => triggers.add(id));
   return { triggers, tags };
+}
+
+// Everything in the version that refers to this tag, trigger or variable.
+export function usersOf(version, item, e) {
+  const uses = (key, x) => {
+    if (item === "variable") return references(x).some((n) => n === e.name || n.trim() === e.name);
+    const used = idsUsed({ [key]: [x] });
+    if (item === "trigger") return used.triggers.has(e.triggerId);
+    return used.tags.has(e.tagId) || used.tags.has(e.name) || [...(x.setupTag ?? []), ...(x.teardownTag ?? [])].some((s) => s.tagName === e.name);
+  };
+  return ENTITIES.flatMap(([key, label, id]) => (version[key] ?? []).filter((x) => x !== e && uses(key, x)).map((x) => ({ item: label, id: x[id], name: x.name })));
 }
 
 // Same key, more than one entity.

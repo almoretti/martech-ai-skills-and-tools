@@ -14,7 +14,7 @@ const EXPORT = JSON.parse(readFileSync(FILE, "utf8"));
 const LIVE = normalise(EXPORT.containerVersion); // the API's form of the same version
 const PATH = "accounts/6000000001/containers/70000001";
 const API = "https://tagmanager.googleapis.com/tagmanager/v2/";
-const COMMANDS = ["accounts", "containers", "overview", "tags", "tag", "triggers", "variables", "versions", "diff", "audit", "auth"];
+const COMMANDS = ["accounts", "containers", "overview", "tags", "tag", "triggers", "variables", "versions", "diff", "audit", "workspaces", "workspace", "status", "trigger", "variable", "builtins", "auth"];
 const READS = [["overview"], ["tags"], ["tag", "17"], ["triggers"], ["variables"], ["versions"]];
 const SECRETS = ["FAKE-0nly-f0r-tests", "FAKE-header-9876", "FAKE-c0nstant-value"];
 

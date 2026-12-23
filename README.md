@@ -64,7 +64,8 @@ present, the plugins under `plugins/` and the `version` in `package.json`. After
 
 ### `CLI/` — command-line tools
 Clients that pull platform data as [TOON](https://toonformat.dev), built for AI agents; each ships a bundled skill.
-`google-ads-axi`, `gsec-axi` and `gtm-axi` also print JSON with `--json`. All are read-only except `gmc-axi`, whose writes need `--yes`.
+`google-ads-axi`, `gsec-axi` and `gtm-axi` also print JSON with `--json`. All are read-only except `gmc-axi` and `gtm-axi`,
+which write only with `--yes`; `gtm-axi` edits drafts, never Live.
 All authenticate at runtime and carry no secrets. They are **standard CLIs** — no proxy/gateway layer.
 
 Coming from `google-ads-cli`, `microsoft-ads-cli` or `gmc-cli`? They were removed:
@@ -77,7 +78,7 @@ Coming from `google-ads-cli`, `microsoft-ads-cli` or `gmc-cli`? They were remove
 | [`gmc-axi`](CLI/gmc-axi) | Google Merchant API v1 (130 methods from the discovery docs; writes need `--yes`) | Node ESM, [AXI](https://axi.md) (TOON output) | Google OAuth (login, service account or ADC) |
 | [`gsec-axi`](CLI/gsec-axi) | Google Search Console (performance, compare, striking distance, low CTR, cannibalization, URL Inspection, sitemaps) | Node ESM, [AXI](https://axi.md) (TOON output) | Google OAuth (login, service account or ADC) |
 | [`ga4-axi`](CLI/ga4-axi) | Google Analytics 4, read-only (ready-made and custom reports, compare, realtime, field search, property settings) | Node ESM, [AXI](https://axi.md) (TOON output) | Google OAuth (login, service account or ADC) |
-| [`gtm-axi`](CLI/gtm-axi) | Google Tag Manager API v2, read-only (tags, triggers, variables and versions of a container, what changed between two versions, things to check, or an export file with no sign-in; secrets hidden) | Node ESM, [AXI](https://axi.md) (TOON output) | Google OAuth (login, service account or ADC) |
+| [`gtm-axi`](CLI/gtm-axi) | Google Tag Manager API v2 (tags, triggers, variables and versions of a container, edits to drafts with `--yes`, never to Live, what changed between two versions, things to check, or an export file with no sign-in; secrets hidden) | Node ESM, [AXI](https://axi.md) (TOON output) | Google OAuth (login, service account or ADC) |
 | [`ahrefs-axi`](CLI/ahrefs-axi) | Ahrefs API v3 (143 read endpoints, from the OpenAPI spec) | Node ESM, [AXI](https://axi.md) (TOON output) | `AHREFS_API_KEY` env |
 
 Install dependencies fresh per each tool's own `README.md` (`npm i` / `pnpm i` / Python env) — build
