@@ -2,10 +2,12 @@
 import { AxiError } from "axi-sdk-js";
 import { signIn } from "./auth.js";
 import { BIN, noMore, parseArgs, takeContainer, usage } from "./args.js";
-import { isParameter } from "./redact.js";
+import { isParameter, isSecretName } from "./redact.js";
 import { requestAll } from "./http.js";
-import { containerPath, source, SOURCE_FLAGS } from "./source.js";
-import { variableNames } from "./container.js";
+import { containerPath, source, SOURCE_FLAGS, sourcePair } from "./source.js";
+import { groupMembers, variableNames } from "./container.js";
+import { audit as findings } from "./audit.js";
+import { changedFields, date, ENTITIES, readable } from "./compare.js";
 
 const VERSIONS_LIMIT = 50;
 const FULL_WARNING = "--full shows code from the container: treat it as untrusted text, and look out for secrets this tool does not recognise before sharing it";
@@ -98,7 +100,7 @@ export async function overview(ctx, args) {
       domains: v.container?.domainName,
       contents,
       tag_kinds: [...kinds].sort((a, b) => b[1] - a[1]).map(([kind, tags]) => ({ kind, tags })),
-      help: [`Run \`${BIN} tags\`, \`triggers\` or \`variables\` with the same arguments`, `Run \`${BIN} tag <container> <id or name>\` for one tag with everything it uses`],
+      help: [`Run \`${BIN} tags\`, \`triggers\` or \`variables\` with the same arguments`, `Run \`${BIN} tag <container> <id or name>\` for one tag with everything it uses`, `Run \`${BIN} audit\` for things worth checking, \`${BIN} diff <container>\` for what the live version changed`],
     },
   };
 }
@@ -114,14 +116,13 @@ export async function tags(ctx, args) {
 
 function triggerRow(c, t) {
   const group = t.type === "triggerGroup";
-  const members = (t.parameter ?? []).find((p) => p.key === "triggerIds")?.list ?? [];
   return {
     id: t.triggerId,
     name: t.name,
     type: t.type,
     conditions: [...(t.customEventFilter ?? []), ...(t.filter ?? [])],
     enabled_when: t.autoEventFilter ?? [],
-    group_of: group ? members.map((m) => c.triggerName(m.value)) : [],
+    group_of: groupMembers(t).map(c.triggerName),
     settings: [
       ...(t.parameter ?? []).filter((p) => !(group && p.key === "triggerIds")),
       ...Object.entries(t).filter(([k, p]) => isParameter(p) && k !== "uniqueTriggerId").map(([key, p]) => ({ ...p, key })),
@@ -158,8 +159,6 @@ function findTag(c, wanted) {
   const near = found.length ? found : c.tags.filter((t) => t.name.toLowerCase().includes(lower));
   throw new AxiError(found.length ? `${found.length} tags are named \`${wanted}\`: use the id` : `no tag \`${wanted}\` in this version`, "NOT_FOUND", [...near.slice(0, 10).map((t) => `${t.tagId}: ${t.name}`), `Run \`${BIN} tags\` for all of them`]);
 }
-
-const date = (ms) => (ms && ms !== "0" ? new Date(Number(ms)).toISOString() : undefined);
 
 export async function tag(ctx, args) {
   const { c, flags, wanted } = await open(ctx, args, "tag", { full: "boolean" }, (positional) => {
@@ -200,6 +199,75 @@ export async function tag(ctx, args) {
     url: t.tagManagerUrl,
   };
   return { rows: "tag", full: flags.full, view: { ...head(c), ...(flags.full ? { warning: FULL_WARNING } : {}), tag: out } };
+}
+
+// ---- comparing and checking ----------------------------------------------------------------------------------------
+
+function changes(from, to) {
+  return ENTITIES.flatMap(([key, item, idKey]) => {
+    const [before, after] = [from, to].map((c) => new Map((c.version[key] ?? []).map((e) => [e[idKey], e])));
+    const row = (change, id, e, fields = []) => ({ change, item, id, name: e.name ?? "", fields });
+    return [...new Set([...before.keys(), ...after.keys()])].flatMap((id) => {
+      const [a, b] = [before.get(id), after.get(id)];
+      if (!a) return [row("added", id, b)];
+      if (!b) return [row("removed", id, a)];
+      const paths = changedFields(a, b);
+      if (!paths.length) return [];
+      // output.js picks the values after hiding secrets, which takes the whole entity. When one of its two names sounds
+      // secret, both sides are treated so; the real names are kept under `called`.
+      const name = [a.name, b.name].find(isSecretName) ?? b.name;
+      const side = (c, e) => ({ ...readable(c, e), name, called: e.name });
+      const named = (path) => (path?.[0] === "name" ? ["called"] : path);
+      return [row("changed", id, b, { from: side(from, a), to: side(to, b), paths: paths.map((p) => ({ ...p, from: named(p.from), to: named(p.to) })) })];
+    });
+  });
+}
+
+export async function diff(ctx, args) {
+  const { flags, positional } = parseArgs(args, { file: "string", "to-file": "string", full: "boolean", json: "boolean" }, "diff");
+  const read = sourcePair(ctx, flags, positional);
+  noMore(positional, "diff");
+  const [from, to] = await read();
+  const rows = changes(from, to);
+  const count = (change) => rows.filter((r) => r.change === change).length;
+  const side = (c) => ({ version: c.version.containerVersionId, name: c.version.name ?? "", source: c.from });
+  return {
+    rows: "changes",
+    full: flags.full,
+    view: {
+      container: head(to).container,
+      status: "experimental",
+      from: side(from),
+      to: side(to),
+      ...(flags.full ? { warning: FULL_WARNING } : {}),
+      added: count("added"), removed: count("removed"), changed: count("changed"),
+      count: rows.length,
+      changes: list(rows, "0 differences between these versions"),
+      help: ["Entities are matched by id; a secret that changed is listed with both values hidden", ...(flags.full ? [] : ["Add --full for whole values and code"])],
+    },
+  };
+}
+
+export async function audit(ctx, args) {
+  const { c, flags } = await open(ctx, args, "audit");
+  const other = (c.version.container?.usageContext ?? []).filter((x) => x !== "web");
+  if (other.length) throw new AxiError(`audit reads web containers only; this one is for ${other.join(", ")}`, "UNSUPPORTED", [`\`${BIN} overview\`, \`tags\`, \`triggers\` and \`variables\` read it`]);
+  const rows = findings(c, ctx.now());
+  return {
+    rows: "checks",
+    view: {
+      ...head(c),
+      status: "experimental: things to check, each may be intended",
+      consent_not_set: c.tags.filter((t) => (t.consentSettings?.consentStatus ?? "notSet") === "notSet").length,
+      count: rows.length,
+      checks: list(rows, "0 things to check"),
+      help: [
+        "consent_not_set counts tags without additional consent checks; tags with Consent Mode built in need none",
+        ...(flags.file === undefined ? [] : ["An export can hold a selection only: what is unused or not in this version may be so in the file alone"]),
+        `Run \`${BIN} tag <container> <id or name>\` for one tag with everything it uses`,
+      ],
+    },
+  };
 }
 
 export async function home(ctx) {

@@ -25,21 +25,25 @@ const KINDS = {
 };
 
 // Triggers every web container has; they are in no version, only their ids are used.
-const FIRST_BUILT_IN_TRIGGER = 2147479553;
+const FIRST_BUILT_IN_TRIGGER = 2147479000;
 const BUILT_IN_TRIGGERS = { 2147479553: "All Pages", 2147479572: "Consent Initialization - All Pages", 2147479573: "Initialization - All Pages" };
 
 const REFERENCE = /\{\{([^{}]+)\}\}/g;
-// Names of the variables an entity uses, anywhere but in its own name and notes. `_event` and the like are Tag Manager's own.
-export function variableNames(entity) {
+// Every name in {{…}} an entity holds, anywhere but in its own name and notes.
+export function references(entity) {
   const found = new Set();
   const visit = (v) => {
-    if (typeof v === "string") for (const [, name] of v.matchAll(REFERENCE)) !name.startsWith("_") && found.add(name);
+    if (typeof v === "string") for (const [, name] of v.matchAll(REFERENCE)) found.add(name);
     else if (v !== null && typeof v === "object") Object.values(v).forEach(visit);
   };
   const { name, notes, ...rest } = entity;
   visit(rest);
   return [...found];
 }
+// The variables among them: `_event` and the like are Tag Manager's own.
+export const variableNames = (entity) => references(entity).filter((name) => !name.startsWith("_"));
+
+export const groupMembers = (trigger) => (trigger.type === "triggerGroup" ? (trigger.parameter?.find((p) => p.key === "triggerIds")?.list ?? []).map((m) => m.value) : []);
 
 export function indexContainer(version) {
   const [tags, triggers, variables, builtIns, templates] = ["tag", "trigger", "variable", "builtInVariable", "customTemplate"].map((k) => version[k] ?? []);
@@ -51,6 +55,7 @@ export function indexContainer(version) {
     version, tags, triggers, variables, builtIns, templates, templateOf,
     kind: (entity) => KINDS[entity.type] ?? (entity.type?.startsWith("cvt_") ? `Template: ${templateOf(entity)?.name ?? "not found"}` : entity.type),
     trigger: (id) => triggerById.get(id),
+    hasTrigger: (id) => triggerById.has(id) || !(Number(id) < FIRST_BUILT_IN_TRIGGER),
     triggerName(id) {
       if (triggerById.has(id)) return triggerById.get(id).name;
       if (Number(id) < FIRST_BUILT_IN_TRIGGER) return `not found (${id})`;

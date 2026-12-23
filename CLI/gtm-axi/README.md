@@ -9,6 +9,8 @@ Read-only: it asks for the `tagmanager.readonly` scope and sends only GET reques
 - **Finding a container**: `accounts`, `containers <account>`.
 - **Reading one**: `overview`, `tags`, `triggers`, `variables`, `versions`, and `tag <id or name>` for one tag with its
   triggers, exceptions, setup and teardown tags, consent and variables, all by name.
+- **Comparing and checking** (experimental): `diff` lists what changed between two versions, `audit` what is worth checking in
+  a web container.
 - **The live version** is read by default; `--version <number>` reads another.
 - **`--file <export.json>`** reads a Tag Manager export (Admin, Export Container): no sign-in and no request.
 - **`--json`** on every read command prints one JSON document instead of TOON.
@@ -64,6 +66,35 @@ gtm-axi variables --file export.json --json
 
 The container is `GTM-XXXX` or `accounts/<id>/containers/<id>` (saves one request); `GTM_CONTAINER` sets a default.
 
+### What changed: `diff`
+
+```bash
+gtm-axi diff GTM-XXXX                                       # the live version against the one saved before it
+gtm-axi diff GTM-XXXX 5 7                                   # two versions; the second is the live one when left out
+gtm-axi diff --file before.json --to-file after.json        # two exports of one container
+```
+
+Added, removed and changed entities, matched by id, with each changed field before and after (parameters as
+`parameter.<key>`). The version saved before the live one may never have been published. Left out as no change: fingerprints,
+paths and links, the order of ids, conditions and parameters, and empty fields. A secret that changed is listed with both values
+hidden; code is listed as changed and shown with `--full`.
+
+### Things to check: `audit`
+
+`gtm-axi audit GTM-XXXX`, also with `--version` or `--file`, for web containers. Each row is something to look at, and may be
+intended:
+
+- tags that are paused, whose schedule has ended, or that nothing fires (no trigger, and not the setup or teardown tag of another);
+- triggers and variables nothing refers to, and references to triggers, tags and variables that are not in the version;
+- tags, triggers or variables with exactly the same settings under two names (paused tags are not compared);
+- Universal Analytics tags;
+- as `information`, Google tags that take the same id.
+
+`consent_not_set` counts the tags without additional consent checks. What the version cannot prove is not listed: a tag whose
+gallery template is not found, `{{…}}` inside template code or in code written for another template language. Built-in variables
+that are switched on and unused are not listed either. An export can hold a selection only, and then things may be missing
+from the file alone.
+
 ### JSON for scripts
 
 `{ "container": …, "version": …, "count": 12, "more": false, "rows": [ … ] }`: `rows` is always an array (one item for `tag`,
@@ -91,7 +122,7 @@ npm test      # mocked API and token: no credentials or network needed
 ```
 
 `src/`: `http.js` and `auth.js` (requests, sign-in), `source.js` (live, version or file), `container.js` (a version and its
-references), `commands.js` (raw data in, raw view out), `redact.js` and `output.js` (the only way out).
+references), `compare.js` (what differs between two entities), `audit.js` (the checks), `commands.js` (raw data in, raw view out), `redact.js` and `output.js` (the only way out).
 `test/fixtures/web-container-export.json` is a made-up web container.
 
 See `NOTICE` for credits.

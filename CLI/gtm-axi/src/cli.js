@@ -32,6 +32,14 @@ const HELP = {
   triggers: { description: "Triggers with their conditions", container: CONTAINER_HELP, flags: { "--full": "settings longer than a table cell", ...SOURCE_HELP }, examples: [`${BIN} triggers GTM-XXXX`] },
   variables: { description: "Variables with their settings, and the built-in variables switched on", container: CONTAINER_HELP, flags: { ...FULL_HELP, ...SOURCE_HELP }, examples: [`${BIN} variables GTM-XXXX`] },
   versions: { description: "Saved versions, newest first", container: CONTAINER_HELP, flags: { "--limit": "rows (default 50)", "--file": SOURCE_HELP["--file"], ...JSON_HELP }, examples: [`${BIN} versions GTM-XXXX`] },
+  diff: {
+    description: "What changed between two versions: added, removed and changed entities, matched by id, with the changed fields. Without versions: the live one against the one saved before it, which was possibly never published. Experimental",
+    usage: `${BIN} diff <container> [from] [to]  |  ${BIN} diff --file <older.json> --to-file <newer.json>`,
+    container: CONTAINER_HELP,
+    flags: { "[from] [to]": "version numbers; `to` is the live version when left out", "--file": "an older Tag Manager export, compared with --to-file: no sign-in, no request", "--to-file": "the newer export", ...FULL_HELP, ...JSON_HELP },
+    examples: [`${BIN} diff GTM-XXXX`, `${BIN} diff GTM-XXXX 5 7`, `${BIN} diff --file before.json --to-file after.json`],
+  },
+  audit: { description: "Things to check in a web container: paused, ended or untriggered tags, unused and missing triggers and variables, duplicates, Universal Analytics. Experimental", container: CONTAINER_HELP, flags: SOURCE_HELP, examples: [`${BIN} audit GTM-XXXX`, `${BIN} audit --file export.json`] },
   auth: {
     description: "Browser OAuth with a Desktop-app client (or GTM_CLIENT_ID/GTM_CLIENT_SECRET), read-only scope. No browser here: --manual prints a link to open anywhere, then --code takes the URL you land on; repeat the two client flags with it unless the variables are set",
     usage: `${BIN} auth login [--client-id <id> --client-secret <secret>] [--manual | --code <url>]  |  ${BIN} auth status`,
@@ -44,6 +52,7 @@ const TOP_HELP = `usage: ${BIN} <command> <container> [args] [--flag value]…  
        ${BIN}                       home: sign-in and accounts
 find:     accounts, containers <account>
 read:     overview, tags, tag <id or name>, triggers, variables, versions
+check:    diff [from] [to], audit (both experimental)
 other:    auth login|status
 The live version is read unless --version <number> names another. --file <export.json> reads a Tag Manager export
 instead, with no sign-in and no request. --json prints JSON instead of TOON.
@@ -66,7 +75,7 @@ export async function main({ argv = process.argv.slice(2), env = process.env, fe
   // Shadows axi-sdk-js's own update, which installs whatever npm has under this name; this CLI is not published there.
   commands.update = () => ({ update: "from the repository, not npm", steps: ["In your clone of martech-ai-skills-and-tools: `git pull`", `Then in CLI/${BIN}: \`npm install\``] });
   await runAxiCli({
-    description: "Google Tag Manager for agents: containers, tags, triggers, variables, versions and export files; read-only",
+    description: "Google Tag Manager for agents: containers, tags, triggers, variables, versions, export files, diff and audit; read-only",
     version: VERSION,
     argv,
     stdout,

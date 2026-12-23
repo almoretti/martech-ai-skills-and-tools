@@ -63,7 +63,7 @@ removed `google-ads-cli`, `microsoft-ads-cli` and `gmc-cli`.
 | `gmc-axi` | Google Merchant API v1, 130 methods (from the discovery docs), guarded writes | Node ESM + `axi-sdk-js` (AXI, TOON output) | Google OAuth (login saved in `~/.config/gmc-cli/credentials.json`, service account, ADC) |
 | `gsec-axi` | Google Search Console: performance reports, derived SEO insights, URL Inspection, sitemaps | Node ESM + `axi-sdk-js` (AXI, TOON output) | Google OAuth (login, service account, ADC) |
 | `ga4-axi` | Google Analytics 4, read-only: ready-made and custom reports, compare, realtime, field search, property settings | Node ESM + `axi-sdk-js` (AXI, TOON output) | Google OAuth (login, service account, ADC) |
-| `gtm-axi` | Google Tag Manager API v2, read-only: tags, triggers, variables and versions of a container, or an export file; secrets hidden | Node ESM + `axi-sdk-js` (AXI, TOON output) | Google OAuth (login, service account, ADC) |
+| `gtm-axi` | Google Tag Manager API v2, read-only: tags, triggers, variables and versions of a container, what changed between two versions, things to check, or an export file; secrets hidden | Node ESM + `axi-sdk-js` (AXI, TOON output) | Google OAuth (login, service account, ADC) |
 | `ahrefs-axi` | Ahrefs API v3, every read endpoint (generated from the OpenAPI spec) | Node ESM + `axi-sdk-js` (AXI, TOON output) | `AHREFS_API_KEY` env |
 
 Each is a **standard CLI** — no proxy/gateway/broker layer. Build/run per its own README

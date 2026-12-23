@@ -14,7 +14,7 @@ const EXPORT = JSON.parse(readFileSync(FILE, "utf8"));
 const LIVE = normalise(EXPORT.containerVersion); // the API's form of the same version
 const PATH = "accounts/6000000001/containers/70000001";
 const API = "https://tagmanager.googleapis.com/tagmanager/v2/";
-const COMMANDS = ["accounts", "containers", "overview", "tags", "tag", "triggers", "variables", "versions", "auth"];
+const COMMANDS = ["accounts", "containers", "overview", "tags", "tag", "triggers", "variables", "versions", "diff", "audit", "auth"];
 const READS = [["overview"], ["tags"], ["tag", "17"], ["triggers"], ["variables"], ["versions"]];
 const SECRETS = ["FAKE-0nly-f0r-tests", "FAKE-header-9876", "FAKE-c0nstant-value"];
 
@@ -38,9 +38,9 @@ const api = (url) => {
 const refuse = (code, reason, message = "nope") => ({ error: { code, message, errors: [{ domain: "x", reason, message }] } });
 
 // status: a number or a function of (url, call number); error: the body sent with it. The clock moves only by sleeping.
-async function run(argv, { route = api, status = 200, error = { error: { message: "nope" } }, env = { GTM_CONFIG_DIR: "/nonexistent" }, headers = {}, getAuthHeaders = async () => ({ authorization: "Bearer tok" }) } = {}) {
+async function run(argv, { start = 0, route = api, status = 200, error = { error: { message: "nope" } }, env = { GTM_CONFIG_DIR: "/nonexistent" }, headers = {}, getAuthHeaders = async () => ({ authorization: "Bearer tok" }) } = {}) {
   let out = "";
-  let clock = 0;
+  let clock = start;
   const calls = [];
   const waits = [];
   const fetchImpl = async (url, init) => {
@@ -110,7 +110,7 @@ test("--json: rows is an array on every read command, with and without results",
 
 test("wrong arguments exit 2 before any request", async () => {
   const no = join(tmpdir(), "gtm-axi-no-such-file.json");
-  for (const argv of [["tags"], ["tags", "G-ABC123"], ["tags", "accounts/1/containers/2/../3"], ["tags", PATH, "stray"], ["tags", PATH, "--version", "live"], ["tags", PATH, "--full"], ["tag", PATH], ["tag", PATH, "GA4", "purchase"], ["containers"], ["containers", "GTM-TEST001"], ["versions", PATH, "--limit", "0"], ["overview", PATH, "--file", FILE], ["overview", "--file", FILE, "--version", "3"], ["overview", "--file", no], ["overview", "--file", fileURLToPath(import.meta.url)], ["accounts", "--json=yes"]]) {
+  for (const argv of [["tags"], ["tags", "G-ABC123"], ["tags", "accounts/1/containers/2/../3"], ["tags", PATH, "stray"], ["tags", PATH, "--version", "live"], ["tags", PATH, "--full"], ["tag", PATH], ["tag", PATH, "GA4", "purchase"], ["containers"], ["containers", "GTM-TEST001"], ["versions", PATH, "--limit", "0"], ["diff", PATH, "live"], ["diff", PATH, "1", "2", "3"], ["diff", "--file", FILE], ["diff", "--to-file", FILE], ["diff", PATH, "--file", FILE, "--to-file", FILE], ["overview", PATH, "--file", FILE], ["overview", "--file", FILE, "--version", "3"], ["overview", "--file", no], ["overview", "--file", fileURLToPath(import.meta.url)], ["accounts", "--json=yes"]]) {
     const r = await run(argv);
     assert.equal(r.code, 2, argv.join(" "));
     assert.equal(r.calls.length, 0);
@@ -235,7 +235,7 @@ test("5xx and network failures are retried, then reported", async () => {
 });
 
 test("no command prints a secret of the container, in TOON or JSON, with or without --full", async () => {
-  for (const argv of [...READS, ["variables", "--full"], ["triggers", "--full"], ...EXPORT.containerVersion.tag.flatMap((t) => [["tag", t.tagId], ["tag", t.tagId, "--full"]])]) {
+  for (const argv of [...READS, ["audit"], ["variables", "--full"], ["triggers", "--full"], ...EXPORT.containerVersion.tag.flatMap((t) => [["tag", t.tagId], ["tag", t.tagId, "--full"]])]) {
     for (const json of [[], ["--json"]]) {
       const { out, code } = await run([...argv, "--file", FILE, ...json]);
       assert.equal(code, 0);
@@ -493,4 +493,245 @@ test("update prints the repository steps and never asks npm", async (t) => {
   assert.equal(r.code, 0);
   assert.match(r.out, /`git pull`[\s\S]*CLI\/gtm-axi: `npm install`/);
   assert.equal(fetched.mock.callCount(), 0);
+});
+
+// ---- diff and audit
+
+const copy = (v) => structuredClone(v);
+const byId = (version, kind, id) => version[kind].find((e) => e[`${kind}Id`] === id);
+const parameter = (e, key) => e.parameter.find((p) => p.key === key);
+// Runs diff between two versions held in the live (API) form.
+const compare = async (a, b, ...flags) => {
+  const route = (url) => (url.endsWith("/versions/1") ? a : b);
+  const r = await run(["diff", PATH, "1", "2", ...flags], { route });
+  assert.equal(r.code, 0, r.out);
+  return r.out;
+};
+const changesOf = async (a, b, ...flags) => JSON.parse(await compare(a, b, "--json", ...flags)).rows;
+const edited = (edit) => {
+  const v = copy(LIVE);
+  edit(v);
+  return v;
+};
+const audited = async (version, start = Date.UTC(2026, 11, 1)) => JSON.parse((await run(["audit", PATH, "--json"], { route: () => version, start })).out);
+const found = async (version) => (await audited(version)).rows.map((r) => `${r.check}: ${r.name || r.id}`).sort();
+
+test("diff: the live version against the highest version saved before it, said to be possibly never published", async () => {
+  const headers = ["9", "3", "7", "5", "10"].map((containerVersionId) => ({ containerVersionId }));
+  const route = (url) => (url.includes("version_headers") ? { containerVersionHeader: headers } : { ...LIVE, containerVersionId: url.endsWith("/versions/5") ? "5" : "7" });
+  const r = await run(["diff", PATH], { route });
+  assert.deepEqual(r.calls.map((c) => c.url.slice(API.length + PATH.length)), ["/versions:live", "/version_headers", "/versions/5"]);
+  assert.match(r.out, /status: experimental/);
+  assert.match(r.out, /possibly never published/);
+  assert.match(r.out, /changes: 0 differences/);
+  const given = await run(["diff", PATH, "3"], { route });
+  assert.deepEqual(given.calls.map((c) => c.url.slice(API.length + PATH.length)), ["/versions:live", "/versions/3"]);
+  assert.doesNotMatch(given.out, /never published/);
+  const first = await run(["diff", PATH], { route: (url) => (url.includes("version_headers") ? { containerVersionHeader: [{ containerVersionId: "7" }] } : LIVE) });
+  assert.equal(first.code, 1);
+  assert.match(first.out, /no version was saved before the live one/);
+});
+
+test("diff: metadata, order of ids, conditions and parameters, and empty fields are no change", async () => {
+  const before = edited((v) => (byId(v, "tag", "12").firingTriggerId = ["20", "21"]));
+  const after = edited((v) => {
+    for (const list of ["tag", "trigger", "variable", "customTemplate", "folder", "builtInVariable"]) {
+      for (const e of v[list]) Object.assign(e, { fingerprint: "1", path: "x/y", tagManagerUrl: "https://example.com", workspaceId: "9" });
+      v[list].reverse();
+    }
+    byId(v, "tag", "12").firingTriggerId = ["21", "20"];
+    byId(v, "tag", "13").parameter.reverse();
+    byId(v, "tag", "13").consentSettings.consentType.list.reverse();
+    parameter(byId(v, "trigger", "23"), "triggerIds").list.reverse();
+    byId(v, "trigger", "20").filter[0].parameter.reverse();
+    Object.assign(byId(v, "tag", "14"), { paused: false, notes: "", blockingTriggerId: [] });
+    delete byId(v, "tag", "14").consentSettings;
+    delete byId(v, "tag", "14").monitoringMetadata;
+    v.customTemplate[1].galleryReference.signature = "other";
+  });
+  assert.deepEqual(await changesOf(before, after), []);
+});
+
+test("diff: added, removed and changed entities, with the fields that changed", async () => {
+  const after = edited((v) => {
+    v.tag = v.tag.filter((t) => t.tagId !== "14");
+    v.variable.push({ variableId: "40", name: "New", type: "v" });
+    v.builtInVariable.push({ type: "clickUrl", name: "Click URL" });
+    const t = byId(v, "tag", "12");
+    Object.assign(t, { name: "GA4 - order", paused: true, firingTriggerId: ["20", "2147479553"], scheduleEndMs: "1767000000000" });
+    parameter(t, "eventName").value = "order";
+    t.parameter = t.parameter.filter((p) => p.key !== "getEcommerceDataFrom");
+    t.consentSettings.consentStatus = "needed";
+    byId(v, "trigger", "20").filter[0].type = "equals";
+    byId(v, "variable", "31").formatValue = { convertNullToValue: { type: "template", value: "" } };
+    parameter(byId(v, "variable", "32"), "dataLayerVersion").type = "template";
+  });
+  const all = await changesOf(LIVE, after);
+  const of = (change) => all.filter((r) => r.change === change).map((r) => `${r.item} ${r.name}`);
+  assert.deepEqual(of("added"), ["variable New", "built-in variable Click URL"]);
+  assert.deepEqual(of("removed"), ["tag Conversion Linker"]);
+  const fields = Object.fromEntries(all.filter((r) => r.change === "changed").map((r) => [r.id, Object.fromEntries(r.fields.map((f) => [f.field, [f.before, f.after]]))]));
+  assert.deepEqual(fields, {
+    12: {
+      name: ["GA4 - purchase", "GA4 - order"],
+      paused: [null, true],
+      firingTriggerId: [["CE - purchase (20)"], ["CE - purchase (20)", "All Pages"]],
+      scheduleEndMs: [null, "2025-12-29T09:20:00.000Z"],
+      "parameter.eventName": ["purchase", "order"],
+      "parameter.getEcommerceDataFrom": ["dataLayer", null],
+      "consentSettings.consentStatus": [null, "needed"],
+    },
+    20: { filter: [["{{Page Path}} contains /checkout/"], ["{{Page Path}} equals /checkout/"]] },
+    31: { "formatValue.convertNullToValue": [null, ""] },
+    32: { "parameter.dataLayerVersion": ['{"type":"integer","key":"dataLayerVersion","value":"2"}', '{"type":"template","key":"dataLayerVersion","value":"2"}'] },
+  });
+  assert.match(await compare(LIVE, after), /parameter\.eventName,purchase,order/);
+});
+
+test("diff: a changed secret is listed by its key with both values hidden", async () => {
+  const after = edited((v) => {
+    const relay = byId(v, "tag", "17");
+    parameter(relay, "api_secret").value = "new-one";
+    parameter(relay, "headers").list[1].map[1].value = "new-two";
+    byId(v, "variable", "35").parameter[0].value = "new-three";
+    // the name sounds secret on one side only
+    Object.assign(byId(v, "variable", "31"), { name: "CRM password" });
+    parameter(byId(v, "variable", "31"), "dataLayerVersion").value = "1";
+    byId(v, "tag", "15").parameter[0].value += "new-code";
+  });
+  for (const flags of [[], ["--full"], ["--json"], ["--json", "--full"]]) {
+    for (const pair of [[LIVE, after], [after, LIVE]]) {
+      const out = await compare(...pair, ...flags);
+      for (const secret of [...SECRETS, "new-one", "new-two", "new-three"]) assert.ok(!out.includes(secret), `${flags} shows ${secret}`);
+      assert.equal(out.includes("new-code"), flags.includes("--full"));
+    }
+  }
+  const all = Object.fromEntries((await changesOf(LIVE, after)).map((r) => [r.id, r.fields]));
+  assert.deepEqual(all[17][0], { field: "parameter.api_secret", before: REDACTED, after: REDACTED });
+  assert.equal(all[17][1].field, "parameter.headers");
+  assert.deepEqual(all[35], [{ field: "parameter.value", before: REDACTED, after: REDACTED }]);
+  assert.deepEqual(all[31], [{ field: "name", before: "DLV - ecommerce.value", after: "CRM password" }, { field: "parameter.dataLayerVersion", before: REDACTED, after: REDACTED }]);
+  assert.equal(all[15][0].field, "parameter.html");
+});
+
+test("diff: a long value is cut to where it starts to differ", async () => {
+  const [a, b] = ["old", "new"].map((end) => edited((v) => (byId(v, "tag", "12").notes = `${"x ".repeat(300)}${end}`)));
+  const out = await compare(a, b);
+  assert.match(out, /x old/);
+  assert.match(out, /x new/);
+  assert.ok(!out.includes("x ".repeat(50)));
+});
+
+test("diff reads two exports without sign-in, and refuses exports of two containers", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "gtm-axi-"));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const file = join(dir, "after.json");
+  const after = copy(EXPORT);
+  after.containerVersion.tag[4].paused = true;
+  writeFileSync(file, JSON.stringify(after));
+  const r = await run(["diff", "--file", FILE, "--to-file", file, "--json"], { getAuthHeaders: async () => assert.fail("asked for credentials") });
+  assert.equal(r.calls.length, 0);
+  assert.deepEqual(JSON.parse(r.out).rows, [{ change: "changed", item: "tag", id: "14", name: "Conversion Linker", fields: [{ field: "paused", before: null, after: true }] }]);
+  after.containerVersion.containerId = "1";
+  writeFileSync(file, JSON.stringify(after));
+  assert.match((await run(["diff", "--file", FILE, "--to-file", file])).out, /different containers/);
+});
+
+test("audit: a healthy container yields nothing, live or from an export", async () => {
+  const live = await audited(LIVE);
+  assert.deepEqual(live.rows, []);
+  assert.equal(live.consent_not_set, 4);
+  assert.match(live.status, /experimental/);
+  const file = await run(["audit", "--file", FILE], { getAuthHeaders: async () => assert.fail("asked for credentials") });
+  assert.match(file.out, /checks: 0 things to check/);
+  assert.match(file.out, /selection only/);
+});
+
+test("audit: a container with one of each lists each once", async () => {
+  const tag = (tagId, name, rest) => ({ tagId, name, type: "img", firingTriggerId: ["20"], parameter: [T("url", `https://example.com/${tagId}`)], ...rest });
+  const broken = edited((v) => {
+    v.tag.push(
+      tag("101", "Paused", { paused: true, firingTriggerId: [] }),
+      tag("102", "Ended", { scheduleEndMs: String(Date.UTC(2026, 0, 1)) }),
+      tag("103", "Nothing fires it", { firingTriggerId: undefined }),
+      tag("104", "Old analytics", { type: "ua" }),
+      tag("105", "Lost trigger", { firingTriggerId: ["900"] }),
+      tag("106", "Lost trigger too", { blockingTriggerId: ["900"] }),
+      tag("107", "Lost teardown", { teardownTag: [{ tagName: "Gone" }] }),
+      tag("108", "Lost variable", { parameter: [T("url", "{{Nowhere}} {{Nowhere}}")] }),
+      { ...copy(byId(v, "tag", "13")), tagId: "109", name: "Conversion copy", notes: "a copy" },
+      { ...copy(byId(v, "tag", "11")), tagId: "110", name: "Second Google tag", firingTriggerId: ["2147479553"] },
+    );
+    v.trigger.push({ triggerId: "120", name: "Unused trigger", type: "click" });
+    v.variable.push({ variableId: "130", name: "Unused variable", type: "u" });
+  });
+  const { rows: all } = await audited(broken);
+  assert.deepEqual(all.map((r) => `${r.check}: ${r.name || r.id}`).sort(), [
+    "Universal Analytics: Old analytics",
+    "duplicate: Google Ads - purchase conversion",
+    "missing tag: Gone",
+    "missing trigger: 900",
+    "missing variable: Nowhere",
+    "no trigger: Nothing fires it",
+    "paused tag: Paused",
+    "schedule ended: Ended",
+    "shared Google tag id: Google tag - GA4",
+    "unused trigger: Unused trigger",
+    "unused variable: Unused variable",
+  ]);
+  const one = (check) => all.find((r) => r.check === check);
+  assert.deepEqual(one("missing trigger").related, ["tag Lost trigger (105)", "tag Lost trigger too (106)"]);
+  assert.deepEqual(one("duplicate").related, ["tag Conversion copy (109)"]);
+  assert.deepEqual(all.filter((r) => r.level === "information").map((r) => r.check), ["shared Google tag id"]);
+  assert.doesNotMatch((await run(["audit", PATH], { route: () => broken })).out, /broken/i);
+});
+
+test("audit: everything that can refer to a trigger, tag or variable counts", async () => {
+  const names = ["In table", "In HTML", "In template", "In gtag", "In format", "In zone", "_Own"];
+  const v = edited((x) => {
+    x.variable.push(...names.map((name, i) => ({ variableId: `20${i}`, name, type: "k", parameter: [T("name", name)] })));
+    parameter(byId(x, "variable", "30"), "map").list[0].map[1].value = "{{In table}}";
+    byId(x, "tag", "15").parameter[0].value += "{{In HTML}}{{_Own}}";
+    x.customTemplate[0].templateData += "{{In template}} {{not a variable}}";
+    x.gtagConfig = [{ gtagConfigId: "1", type: "google", parameter: [T("tagId", "{{In gtag}} {{elsewhere}}")] }];
+    byId(x, "variable", "31").formatValue = { convertNullToValue: T(undefined, "{{In format}}") };
+    x.trigger.push({ triggerId: "91", name: "Zone trigger", type: "click" });
+    x.zone = [{ zoneId: "1", name: "Zone", boundary: { condition: [{ type: "equals", parameter: [T("arg0", "{{In zone}}"), T("arg1", "x")] }], customEvaluationTriggerId: ["91", "2147479553"] } }];
+    byId(x, "tag", "14").firingTriggerId = ["2147479999", "2147479000"];
+    x.tag.push({ tagId: "92", name: "After", type: "img", parameter: [] });
+    byId(x, "tag", "13").teardownTag = [{ tagName: "After" }];
+  });
+  assert.deepEqual(await found(v), []);
+});
+
+test("audit: what the version does not prove is left out", async () => {
+  const v = edited((x) => {
+    byId(x, "tag", "15").parameter[0].value += "{{#if a}}{{name}}{{/if}}"; // another template language
+    byId(x, "tag", "16").parameter[0].value += "{{ Page Path }}{{_unknown}}";
+    byId(x, "tag", "10").type = "cvt_GALLERY1"; // its template may go by another id
+    byId(x, "tag", "14").scheduleStartMs = "1";
+    byId(x, "tag", "14").scheduleEndMs = String(Date.UTC(2027, 0, 1));
+    // the same but for the trigger, or the empty text that stands in for null
+    x.tag.push({ ...copy(byId(x, "tag", "13")), tagId: "93", name: "Other moment", firingTriggerId: ["23"] });
+    x.variable.push({ ...copy(byId(x, "variable", "31")), variableId: "94", name: "Never null", formatValue: { convertNullToValue: { type: "template" } } });
+    byId(x, "tag", "93").notes = "{{Mentioned in a note}}";
+    parameter(byId(x, "tag", "93"), "conversionValue").value = "{{Never null}}";
+  });
+  assert.deepEqual(await found(v), []);
+});
+
+test("audit: a Google tag id is shared through a constant too, not by a paused tag", async () => {
+  const google = (tagId, id, rest) => ({ tagId, name: `Google ${tagId}`, type: "googtag", firingTriggerId: ["20"], parameter: [T("tagId", id)], ...rest });
+  const v = edited((x) => {
+    x.variable.push({ variableId: "95", name: "Tag token", type: "c", parameter: [T("value", "G-ABC1234567")] });
+    x.tag.push(google("96", "{{Tag token}}"), google("97", "G-ABC1234567", { firingTriggerId: ["23"] }), google("98", "G-OTHER12345"), google("99", "G-OTHER12345", { paused: true }));
+  });
+  assert.deepEqual(await found(v), ["paused tag: Google 99", "shared Google tag id: Google 96"]);
+  assert.ok(!(await run(["audit", PATH], { route: () => v })).out.includes("G-ABC1234567"));
+});
+
+test("audit refuses containers that are not for the web", async () => {
+  const r = await run(["audit", PATH], { route: () => ({ ...LIVE, container: { usageContext: ["server"] } }) });
+  assert.equal(r.code, 1);
+  assert.match(r.out, /web containers only[\s\S]*UNSUPPORTED/);
 });

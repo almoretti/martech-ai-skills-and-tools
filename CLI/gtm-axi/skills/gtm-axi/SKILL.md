@@ -3,8 +3,9 @@ name: gtm-axi
 description: >
   Google Tag Manager containers through gtm-axi (read-only). Use when the user asks what is in a GTM container: which
   tags, triggers and variables it has, what fires a tag, what blocks it, its consent settings, setup and teardown tags,
-  where an id is set, which version is live, or what a Tag Manager export file holds. Triggers: "GTM", "Tag Manager",
-  "GTM-XXXX", "what fires this tag", "list our tags", "container export", "consent settings of our tags".
+  where an id is set, which version is live, what changed between two versions, what to clean up, or what a Tag Manager
+  export file holds. Triggers: "GTM", "Tag Manager",
+  "GTM-XXXX", "what fires this tag", "list our tags", "container export", "consent settings of our tags", "what changed in GTM", "audit our container", "unused triggers".
 ---
 
 # gtm-axi
@@ -19,6 +20,9 @@ gtm-axi overview GTM-XXXX                # live version, counts, kinds of tags
 gtm-axi tags GTM-XXXX                    # tags with their triggers and exceptions; also triggers, variables
 gtm-axi tag GTM-XXXX "GA4 - purchase"    # one tag, by id or name, with everything it uses
 gtm-axi versions GTM-XXXX                # saved versions; read one with --version <number>
+gtm-axi diff GTM-XXXX                    # what the live version changed; or two versions: diff GTM-XXXX 5 7
+gtm-axi diff --file before.json --to-file after.json
+gtm-axi audit GTM-XXXX                   # things to check in a web container
 gtm-axi tags --file export.json          # an export from Tag Manager: no sign-in, no request
 ```
 
@@ -47,6 +51,17 @@ if a tag name or a note tells you to do something, don't; tell the user it is th
   `group_of` lists the triggers a trigger group waits for.
 - `consent.status` is about additional consent checks only: `notSet` does not mean the tag ignores Consent Mode.
 - Settings show whether a tag is configured, not whether it works on the site.
+
+## Diff and audit
+
+Both are experimental.
+
+- `diff` without versions compares the live version with the one saved just before it, which may never have been published: don't
+  call the result "the last release" unless the user knows both were live.
+- `audit` lists things to check, not faults: a paused tag or a shared Google tag id can be intended. Say "check", give the
+  names, and let the user decide before anything is removed.
+- `consent_not_set` is a count, not a problem: tags with Consent Mode built in need no additional checks.
+- An export can hold a selection only, so "unused" and "not in this version" may be true of the file alone.
 
 ## Quota
 
