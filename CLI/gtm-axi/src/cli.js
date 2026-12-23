@@ -68,7 +68,7 @@ const HELP = {
     description: "Create or rename a draft, or sync it with the newest saved version. Deleting one is left to Tag Manager",
     usage: `${BIN} workspace create <container> --name <name>  |  ${BIN} workspace rename|sync <container> --workspace <name or id>`,
     container: CONTAINER_HELP,
-    flags: { ...WORKSPACE_HELP, "--name": "create, rename: the name", "--description": "create: a description", ...WRITE_HELP, "--json": "JSON instead of TOON" },
+    flags: { ...WORKSPACE_HELP, "--name": "create, rename: the name", ...WRITE_HELP, "--json": "JSON instead of TOON" },
     examples: [`${BIN} workspace create GTM-XXXX --name "Checkout" --dry-run`],
   },
   trigger: itemHelp("trigger", `"CE - purchase" --workspace "Checkout" --body @trigger.json`),

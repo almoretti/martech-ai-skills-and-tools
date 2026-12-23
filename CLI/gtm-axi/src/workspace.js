@@ -42,7 +42,7 @@ export async function workspaces(ctx, args) {
 
 const entityOf = (change) => {
   const [key, item, idKey] = ENTITIES.find(([k]) => change?.[k]) ?? [];
-  return key && { key, item, idKey, id: change[key][idKey], entity: change[key], deleted: change.changeStatus === "deleted" };
+  return key && { key, item, idKey, id: change[key][idKey], entity: change[key], added: change.changeStatus === "added", deleted: change.changeStatus === "deleted" };
 };
 
 // The draft's changes, with the newest saved version before and after them: Google gives neither the draft's own base
@@ -114,7 +114,7 @@ const actions = {
   async create(ctx, container, flags) {
     const parent = await containerPath(ctx, container);
     if ((await listWorkspaces(ctx, parent)).some((w) => w.name === flags.name)) throw new AxiError(`there is a workspace \`${flags.name}\` already`, "ALREADY_EXISTS");
-    const body = { name: flags.name, description: flags.description };
+    const body = { name: flags.name };
     const nowhere = indexContainer({});
     if (flags["dry-run"]) return { container, result: DRY_RUN, fields: fieldChanges(nowhere, nowhere, undefined, body), help: dryRunHelp(ctx) };
     const made = await request(ctx, `${parent}/workspaces`, {}, { method: "POST", body });
@@ -147,7 +147,7 @@ const actions = {
   },
 };
 
-const ACTION_FLAGS = { create: { name: "string", description: "string" }, rename: { workspace: "string", name: "string", fingerprint: "string" }, sync: { workspace: "string", fingerprint: "string" }, delete: { workspace: "string", fingerprint: "string" } };
+const ACTION_FLAGS = { create: { name: "string" }, rename: { workspace: "string", name: "string", fingerprint: "string" }, sync: { workspace: "string", fingerprint: "string" }, delete: { workspace: "string", fingerprint: "string" } };
 
 export async function workspace(ctx, [action, ...rest]) {
   if (!Object.hasOwn(actions, action ?? "")) throw usage("workspace needs one of create, rename, sync", [`Run \`${BIN} workspaces\` to list them, \`${BIN} workspace --help\` for flags`]);
@@ -157,7 +157,7 @@ export async function workspace(ctx, [action, ...rest]) {
   noMore(positional, where);
   if (action !== "create") needWorkspace(flags, where);
   if (["create", "rename"].includes(action) && !flags.name) throw usage(`\`${where}\` needs --name <name>`);
-  checkInput([flags.name, flags.description]);
+  checkInput(flags.name);
   if (action !== "delete") checkConfirmed(ctx, flags, where, { fingerprint: action !== "create" });
   return { view: await actions[action](ctx, container, flags) };
 }

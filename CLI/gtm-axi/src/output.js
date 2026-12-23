@@ -27,14 +27,14 @@ function plain(v) {
   return v !== null && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)])) : v;
 }
 
-// Long texts are cut to where they start to differ.
+// Long texts are cut to where they start to differ. Both marks of a cut are ones confirm.js refuses to write back.
 function cutPair(texts, full) {
   if (full) return texts;
   const [a, b] = texts.map((t) => t ?? "");
   let same = 0;
   while (same < a.length && a[same] === b[same]) same++;
   const start = same < a.length || same < b.length ? Math.max(0, same - CELL / 4) : 0;
-  return texts.map((t) => (t === null || t.length <= CELL ? t : `${start ? "..." : ""}${cut(t.slice(start), full)}`));
+  return texts.map((t) => (t === null || t.length <= CELL ? t : `${start ? "(--full shows all) ..." : ""}${cut(t.slice(start), full)}`));
 }
 
 function differences({ from, to, paths }, { json, full }) {

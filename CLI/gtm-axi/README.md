@@ -109,9 +109,9 @@ gtm-axi status GTM-XXXX --workspace "Checkout"              # the whole draft; p
 - **Renaming** a variable or tag does not change the `{{name}}` or the setup tag elsewhere that refers to it, as far as is known.
 - **No write is repeated** after a lost connection or a server error: `OUTCOME_UNKNOWN` means it may have been done, so look at
   `status` first. Quota refusals are waited out, except for a delete.
-- `flagged` in a dry-run and in `status` names custom HTML, custom JavaScript, hosts the item did not mention before ("new script
+- `flagged` in a dry-run and in `status` names custom HTML, custom JavaScript (in `status` also new or changed template code), hosts the item did not mention before ("new script
   host"), triggers that fire on all pages and changed consent settings. Nothing flagged does not mean harmless: a trigger
-  whose condition is always true, or an address put together in code, is not recognised.
+  whose condition is always true, an address put together in code, or a host name without `https:` or `//` before it, is not recognised.
 - `status` compares the draft with the newest saved version. Google does not tell which version the draft started from, so in a
   draft that is not synced, other people's changes show as well.
 - Deleting a workspace is refused, with its Tag Manager link.

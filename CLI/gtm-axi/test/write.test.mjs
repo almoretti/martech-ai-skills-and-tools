@@ -359,6 +359,59 @@ test("revert: from the draft's changes; undoing an added item in use needs --for
   assert.equal((await send(["tag", "revert", PATH, "14", "--workspace", "3"], "none", { gtm })).code, 0);
   assert.equal((await run(["tag", "revert", PATH, "13", "--workspace", "3", "--dry-run"], { gtm })).code, 1);
 });
+
+test("revert: an answer without the item is a success only for one added in the draft", async () => {
+  const gtm = (changeStatus, id) => tagManager((g) => {
+    g.changes = [{ changeStatus, tag: by(g, "tag", id) }];
+    if (changeStatus === "added") g.base.tag = g.base.tag.filter((e) => e.tagId !== id);
+    g.answer = (method) => method === "POST" && { body: {} };
+  });
+  const revert = ["tag", "revert", PATH, "14", "--workspace", "3"];
+  for (const status of ["updated", "deleted"]) {
+    const r = await send(revert, "114", { gtm: gtm(status, "14") });
+    assert.equal(r.code, 1, status);
+    assert.equal(r.writes.length, 1);
+    assert.match(r.out, /OUTCOME_UNKNOWN[\s\S]*gtm-axi status/);
+  }
+  const added = await send(revert, "114", { gtm: gtm("added", "14") });
+  assert.equal(added.code, 0, added.out);
+  assert.match(added.out, /no longer in the draft/);
+});
+
+test("hosts after white space, plain or escaped, are flagged", async () => {
+  const flags = async (html) => (await dry(["tag", "update", PATH, "15", "--workspace", "3", "--param", `html=${html}`])).flagged;
+  for (const html of ["<script src= //a.example.org/x>", "<script src=' \n\t//a.example.org/x'>", "<script>u = '\\n\\t//a.example.org/x'</script>", '{"u":"\\\\n \\/\\/a.example.org/x"}', "<script src='\u000b//a.example.org/x'>"]) {
+    assert.deepEqual(await flags(html), ["custom HTML", "new script host: a.example.org"], html);
+  }
+  assert.deepEqual(await flags("<script>a = 1; // b.example.org\n</script>"), ["custom HTML"]);
+});
+
+test("status flags the code and new hosts of templates, only when the code is new or changed", async () => {
+  const flags = async (edit, changeStatus = "updated") => {
+    const gtm = tagManager((g) => {
+      const customTemplate = g.draft.customTemplate[0];
+      edit(customTemplate);
+      g.changes = [{ changeStatus, customTemplate }];
+    });
+    return JSON.parse((await run(["status", PATH, "--workspace", "3", "--json"], { gtm })).out).rows[0].flagged;
+  };
+  const code = (t) => (t.templateData += "\ninjectScript('https://t.example.org/a.js');");
+  assert.deepEqual(await flags(code), ["custom JavaScript", "new script host: t.example.org"]);
+  const added = await flags((t) => (code(t), (t.templateId = "77")), "added");
+  assert.ok(added.includes("custom JavaScript") && added.includes("new script host: t.example.org"));
+  assert.deepEqual(await flags((t) => (t.name = "Renamed")), []);
+  assert.deepEqual(await flags(code, "deleted"), []);
+});
+
+test("a value shown without its start cannot be written back", async () => {
+  const gtm = tagManager((g) => (parameterOf(by(g, "tag", "17"), "endpoint").value = `https://x.example.net/${"a/".repeat(150)}old`));
+  const update = (value) => ["tag", "update", PATH, "17", "--workspace", "3", "--param", `endpoint=${value}`, "--dry-run"];
+  const { out } = await run(update(`https://x.example.net/${"a/".repeat(150)}new`), { gtm });
+  const [shown] = out.match(/\(--full shows all\) \.\.\.[a/]+old/) ?? assert.fail(out);
+  const r = await run(update(shown), { gtm });
+  assert.deepEqual([r.code, r.calls.length], [2, 0]);
+});
+
 const parameterOf = (e, key) => e.parameter.find((p) => p.key === key);
 
 test("status: the whole draft with fields, flags, conflicts and link; secrets hidden", async () => {
@@ -385,6 +438,8 @@ test("status: the whole draft with fields, flags, conflicts and link; secrets hi
 test("workspace: create, rename, sync with conflicts or an error, and delete only by link", async () => {
   assert.deepEqual((await send(["workspace", "create", PATH, "--name", "New"])).writes[0].body, { name: "New" });
   assert.equal((await send(["workspace", "create", PATH, "--name", "Checkout"])).code, 1);
+  const described = await send(["workspace", "create", PATH, "--name", "New", "--description", "x"]);
+  assert.deepEqual([described.code, described.calls.length], [2, 0]);
   assert.deepEqual((await dry(["workspace", "rename", ...at, "--name", "New"])).fields, [{ field: "name", before: "Checkout", after: "New" }]);
   assert.deepEqual((await send(["workspace", "rename", ...at, "--name", "New"], "900")).writes[0].query, { fingerprint: "900" });
   const conflict = tagManager((g) => (g.sync = { mergeConflict: [{ entityInWorkspace: { tag: by(g, "tag", "12") } }] }));

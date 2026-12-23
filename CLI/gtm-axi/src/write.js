@@ -88,7 +88,7 @@ async function find(ctx, draft, { item, idKey, verb, wanted }) {
     const { from, to, changes } = await readDraft(ctx, draft);
     const mine = changes.filter((x) => x.key === item);
     const change = mine.find((x) => x.entity === pick(mine.map((m) => m.entity), idKey, `changed ${item}`, wanted, "in this draft"));
-    return { from, to, current: change.entity, before: change.deleted ? undefined : change.entity, after: change.before };
+    return { from, to, current: change.entity, before: change.deleted ? undefined : change.entity, after: change.before, added: change.added };
   }
   if (verb === "delete") {
     const version = await readAll(ctx, draft);
@@ -172,6 +172,7 @@ export async function writeItem(ctx, item, [verb, ...rest]) {
   }
   if (verb === "revert") {
     const { [item]: stored } = await request(ctx, `${path}:revert`, { fingerprint: current.fingerprint }, { method: "POST" });
+    if (!stored?.[idKey] && !found.added) throw new AxiError(`Tag Manager did not confirm the ${item}: it may or may not have been reverted`, "OUTCOME_UNKNOWN", help);
     return done({ result: stored ? `${item} reverted to the version this draft is based on` : `${item} reverted: that version has none, so it is no longer in the draft`, fields: fieldChanges(from, to, before, stored), help });
   }
   const stored = await request(ctx, path ?? list, { fingerprint: current?.fingerprint }, { method: current ? "PUT" : "POST", body: after });
