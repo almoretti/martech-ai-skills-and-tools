@@ -6,6 +6,7 @@ How this repo is organized and how to add/change a tool so everything stays cons
 - `skills/<name>/` — self-contained Claude skills (a `SKILL.md` plus bundled `scripts/`/`references/`/`assets/`).
 - `CLI/<name>/` — standalone command-line tools; each may ship its own skill under `CLI/<name>/skills/<name>/`.
 - `plugins/<name>/` — standalone Claude Code plugins, each with its own `.claude-plugin/plugin.json` (`nah`, the ticket-driven build loop).
+- `docs/` — `migrating-to-axi.md`: from the removed `google-ads-cli`, `microsoft-ads-cli` and `gmc-cli` to the AXI tools.
 - `.claude-plugin/` — **generated** — the `martech-ai-skills` plugin (`plugin.json`) and the marketplace that lists every plugin (`marketplace.json`).
 - `scripts/` — `build-marketplace.mjs` (regenerates the manifests), `list-skills.sh`.
 

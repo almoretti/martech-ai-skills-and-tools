@@ -63,14 +63,15 @@ present, the plugins under `plugins/` and the `version` in `package.json`. After
 | [`nah`](plugins/nah) | Not Another Harness: a ticket-driven build loop. An architect session splits approved work into `tk` tickets, a developer subagent implements them one at a time, and a model from another vendor reviews the result. Start it with `/nah`; roles and models are set per repository in `.nah/protocol.md`. |
 
 ### `CLI/` — command-line tools
-Read-only clients that pull platform data as JSON, built for AI agents; each ships a bundled skill.
+Clients that pull platform data as [TOON](https://toonformat.dev), built for AI agents; each ships a bundled skill.
+`google-ads-axi` and `gsc-axi` also print JSON with `--json`. All are read-only except `gmc-axi`, whose writes need `--yes`.
 All authenticate at runtime and carry no secrets. They are **standard CLIs** — no proxy/gateway layer.
+
+Coming from `google-ads-cli`, `microsoft-ads-cli` or `gmc-cli`? They were removed:
+[`docs/migrating-to-axi.md`](docs/migrating-to-axi.md) maps every old command to its replacement.
 
 | CLI | Platform | Stack | Auth |
 |---|---|---|---|
-| [`google-ads-cli`](CLI/google-ads-cli) (deprecated) | Google Ads API | Node ESM + TypeScript | OAuth2 + developer token (env or `~/.config/google-ads-cli/credentials.json`) |
-| [`microsoft-ads-cli`](CLI/microsoft-ads-cli) (deprecated) | Microsoft Advertising (Bing Ads) REST v13 | Node ESM + TypeScript | `auth login` browser OAuth2 (Google or Entra), token refresh |
-| [`gmc-cli`](CLI/gmc-cli) (deprecated) | Google Merchant Center (Merchant API) | Python | Google OAuth (application-default / service account) |
 | [`google-ads-axi`](CLI/google-ads-axi) | Google Ads API (39 GAQL reports + raw GAQL + field metadata) | Node ESM, [AXI](https://axi.md) (TOON output) | OAuth2 + developer token (env, or `~/.config/google-ads-cli/credentials.json`) |
 | [`microsoft-ads-axi`](CLI/microsoft-ads-axi) | Microsoft Advertising REST v13 (all 48 report types, from the Reporting WSDL) | Node ESM, [AXI](https://axi.md) (TOON output) | `auth login` browser OAuth2 (Google or Entra), token refresh |
 | [`gmc-axi`](CLI/gmc-axi) | Google Merchant API v1 (130 methods from the discovery docs; writes need `--yes`) | Node ESM, [AXI](https://axi.md) (TOON output) | Google OAuth (login, service account or ADC) |
@@ -85,10 +86,9 @@ output and dependencies are intentionally not committed.
 
 Some of these tools are derivative works of, or were inspired by, open-source projects — credit where due:
 
-- **`google-ads-cli`** — derivative of [google-ads-open-cli](https://github.com/Bin-Huang/google-ads-open-cli) by Benn Huang (Apache-2.0).
-- **`microsoft-ads-cli`** — rebuild of [microsoft-ads-cli](https://github.com/Bin-Huang/microsoft-ads-cli) by Benn Huang (Apache-2.0).
-- **`gmc-cli`** — endpoint conventions mapped out by studying [kiwoongeom/gmc-mcp](https://github.com/kiwoongeom/gmc-mcp) (MIT).
-- **`google-ads-axi`**, **`microsoft-ads-axi`**, **`gmc-axi`** — AXI rebuilds of the three CLIs above (same upstream credits and licences), built on [axi-sdk-js](https://github.com/kunchenguid/axi) (MIT).
+- **`google-ads-axi`** — AXI rebuild of `google-ads-cli`, a derivative of [google-ads-open-cli](https://github.com/Bin-Huang/google-ads-open-cli) by Benn Huang (Apache-2.0); built on [axi-sdk-js](https://github.com/kunchenguid/axi) (MIT).
+- **`microsoft-ads-axi`** — AXI rebuild of this repository's former `microsoft-ads-cli`, itself a rebuild of [microsoft-ads-cli](https://github.com/Bin-Huang/microsoft-ads-cli) by Benn Huang (Apache-2.0); built on [axi-sdk-js](https://github.com/kunchenguid/axi) (MIT).
+- **`gmc-axi`** — AXI rebuild of `gmc-cli`, whose endpoint conventions were mapped out by studying [kiwoongeom/gmc-mcp](https://github.com/kiwoongeom/gmc-mcp) (MIT; no code copied); built on [axi-sdk-js](https://github.com/kunchenguid/axi) (MIT).
 - **`ahrefs-axi`** — inspired by [gxbvc/ahrefs-cli](https://github.com/gxbvc/ahrefs-cli) (command set and names, kept as aliases; no code copied, it has no licence); built on [axi-sdk-js](https://github.com/kunchenguid/axi) (MIT).
 - **`ga4-axi`** — built on [axi-sdk-js](https://github.com/kunchenguid/axi) (MIT).
 

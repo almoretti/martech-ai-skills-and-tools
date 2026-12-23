@@ -1,7 +1,7 @@
 // gmc-axi: an AXI for the Google Merchant API v1, generated from Google's discovery documents (src/methods.json),
 // plus the report shortcuts of gmc-cli. Shape: gmc-axi <resource> <method> [ids…] [--flag value]…
 // Reads run freely; every write needs --yes, and --dry-run prints the exact request instead of sending it.
-import { readFileSync, writeFileSync, mkdirSync, chmodSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, chmodSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { AxiError, runAxiCli } from "axi-sdk-js";
@@ -39,6 +39,31 @@ const kebab = (s) => s.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
 
 // ---- config and auth -----------------------------------------------------------------------------------------------
 
+// A .env comes with whatever folder the command runs in, so only these names are read from it: account ids and paths
+// to key files. GMC_CONFIG_DIR stays out, or a cloned repository could choose where `auth login` writes its token.
+const DOTENV_NAMES = ["GMC_ACCOUNT_ID", "GMC_SUBACCOUNT_ID", "GMC_SERVICE_ACCOUNT_KEY", "GMC_OAUTH_TOKEN"];
+
+// env plus the DOTENV_NAMES that ./.env sets and env does not (a variable set to an empty string counts as set).
+function withDotenv(env, cwd) {
+  const file = join(cwd, ".env");
+  let text;
+  try {
+    if (!statSync(file, { throwIfNoEntry: false })?.isFile()) return env;
+    text = readFileSync(file, "utf8");
+  } catch (err) {
+    process.stderr.write(`(.env ignored: ${err.message})\n`);
+    return env;
+  }
+  const out = { ...env };
+  for (const line of text.split(/\r?\n/)) {
+    const [name, value] = line.split(/=(.*)/s, 2).map((s) => s.trim());
+    if (DOTENV_NAMES.includes(name) && value !== undefined && !(name in out)) out[name] = value.replace(/^['"]+|['"]+$/g, "");
+  }
+  return out;
+}
+
+const keyPath = (p) => p?.trim().replace(/^~(?=$|[/\\])/, () => homedir()); // quoted or .env values reach us with a literal ~
+
 function savedConfig(env) {
   try {
     return JSON.parse(readFileSync(CONFIG_PATH(env), "utf8"));
@@ -60,19 +85,24 @@ function merchantId(env, flags) {
 }
 
 function authSource(env) {
-  if (env.GMC_SERVICE_ACCOUNT_KEY) return { kind: "service-account", file: env.GMC_SERVICE_ACCOUNT_KEY };
-  if (env.GMC_OAUTH_TOKEN) return { kind: "oauth-user", file: env.GMC_OAUTH_TOKEN };
+  const key = keyPath(env.GMC_SERVICE_ACCOUNT_KEY);
+  if (key) return { kind: "service-account", file: key };
+  const token = keyPath(env.GMC_OAUTH_TOKEN);
+  if (token) return { kind: "oauth-user", file: token };
   if (savedConfig(env).refresh_token) return { kind: "oauth-user", file: CONFIG_PATH(env) };
   return { kind: "adc" };
 }
 
 async function googleToken(env) {
-  const { GoogleAuth, UserRefreshClient } = await import("google-auth-library");
+  const { GoogleAuth, JWT, UserRefreshClient } = await import("google-auth-library");
   const src = authSource(env);
   try {
     if (src.kind === "service-account") {
-      const auth = new GoogleAuth({ keyFile: src.file, scopes: [SCOPE] });
-      return (await (await auth.getClient()).getAccessToken()).token;
+      // Not GoogleAuth({ keyFile }): that also takes external_account files, which name their own token URL and a local
+      // file to send there. JWT always asks Google's token endpoint.
+      const k = JSON.parse(readFileSync(src.file, "utf8"));
+      if (!k.client_email || !k.private_key) throw new Error("not a service-account key (no client_email or private_key)");
+      return (await new JWT({ email: k.client_email, key: k.private_key, keyId: k.private_key_id, scopes: [SCOPE] }).getAccessToken()).token;
     }
     if (src.kind === "oauth-user") {
       const c = JSON.parse(readFileSync(src.file, "utf8"));
@@ -583,12 +613,13 @@ const TOP_HELP = `usage: ${BIN} <resource> <method> [ids…] [--flag value]…
        ${BIN} raw <METHOD> <path>
 Merchant API v1, every method from Google's discovery documents (${SPEC.methods.length} methods, ${Object.keys(byResource).length} resources).
 Writes need --yes; --dry-run prints the exact request. The account in every path comes from --merchant-id, GMC_SUBACCOUNT_ID,
-GMC_ACCOUNT_ID or the saved login.
+GMC_ACCOUNT_ID or the saved login. A .env in the working directory may set GMC_ACCOUNT_ID, GMC_SUBACCOUNT_ID,
+GMC_SERVICE_ACCOUNT_KEY and GMC_OAUTH_TOKEN; variables already set win.
 auth (first match): GMC_SERVICE_ACCOUNT_KEY, GMC_OAUTH_TOKEN, ~/.config/gmc-cli/credentials.json (auth login), Application Default Credentials
 `;
 
-export async function main({ argv = process.argv.slice(2), env = process.env, fetchImpl = globalThis.fetch, getToken = googleToken, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), stdout } = {}) {
-  const ctx = { env, fetchImpl, getToken, sleep };
+export async function main({ argv = process.argv.slice(2), env = process.env, fetchImpl = globalThis.fetch, getToken = googleToken, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), stdout, cwd = "." } = {}) {
+  const ctx = { env: withDotenv(env, cwd), fetchImpl, getToken, sleep };
   const commands = { report: (a) => reportCommand(a, ctx), auth: (a) => authCommand(a, ctx), raw: (a) => rawCommand(a, ctx) };
   for (const [resource, ms] of Object.entries(byResource)) {
     commands[resource] = async (args) => {

@@ -25,11 +25,9 @@ SOFTWARE.
 Component licensing note:
 
 This repository aggregates several tools. The MIT license above covers the
-original work in this repository (the martech-teardown skill and repository
-scaffolding). Vendored command-line tools under `CLI/` are derivative works of
-open-source projects and retain their upstream licenses — see each tool's own
-`LICENSE` and `NOTICE`:
+original work in this repository, except these command-line tools, which are
+under the Apache License 2.0 — see each tool's own `LICENSE` and `NOTICE`:
 
-  - CLI/google-ads-cli    — Apache-2.0 (derivative of Bin-Huang/google-ads-open-cli)
-  - CLI/microsoft-ads-cli — Apache-2.0 (rebuild of Bin-Huang/microsoft-ads-cli)
-  - CLI/gmc-cli           — see CLI/gmc-cli/LICENSE
+  - CLI/google-ads-axi    — Apache-2.0 (derivative of Bin-Huang/google-ads-open-cli)
+  - CLI/microsoft-ads-axi — Apache-2.0 (derivative of Bin-Huang/microsoft-ads-cli)
+  - CLI/gmc-axi           — Apache-2.0

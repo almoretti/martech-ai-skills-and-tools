@@ -1,7 +1,8 @@
 # google-ads-axi
 
 A read-only [AXI](https://axi.md) for the **Google Ads API** (v26), built for AI agents and usable by humans. It is
-the agent-first rebuild of [`google-ads-cli`](../google-ads-cli) and keeps its credentials and commands.
+the agent-first rebuild of `google-ads-cli` and keeps its credentials and commands
+([what changed](../../docs/migrating-to-axi.md)).
 
 - **Curated reports**: 39 GAQL reports over accounts, structure (campaigns, ad groups, ads, keywords, budgets,
   bidding strategies, assets, Performance Max asset groups, conversion actions, recommendations), performance

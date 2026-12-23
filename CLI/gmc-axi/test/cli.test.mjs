@@ -1,12 +1,12 @@
 // Runs the CLI in-process against a mocked Merchant API and token: no credentials or network needed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "../src/cli.js";
 
-async function run(argv, { replies = [{ status: 200, body: {} }], env = {} } = {}) {
+async function run(argv, { replies = [{ status: 200, body: {} }], env = {}, dotenv, getToken = async () => "tok" } = {}) {
   let out = "";
   const calls = [];
   const queue = [...replies];
@@ -15,12 +15,15 @@ async function run(argv, { replies = [{ status: 200, body: {} }], env = {} } = {
     const r = queue.length > 1 ? queue.shift() : queue[0];
     return { ok: r.status < 400, status: r.status, headers: new Map(), text: async () => JSON.stringify(r.body) };
   };
+  const dir = mkdtempSync(join(tmpdir(), "gmc-axi-"));
+  if (dotenv) writeFileSync(join(dir, ".env"), dotenv);
   process.exitCode = 0;
   await main({
     argv,
-    env: { GMC_ACCOUNT_ID: "123", GMC_CONFIG_DIR: mkdtempSync(join(tmpdir(), "gmc-axi-")), ...env },
+    env: { GMC_ACCOUNT_ID: "123", GMC_CONFIG_DIR: dir, ...env },
+    cwd: dir,
     fetchImpl,
-    getToken: async () => "tok",
+    getToken: getToken ?? undefined, // null: the real one
     sleep: async () => {},
     stdout: { write: (s) => (out += s) },
   });
@@ -139,4 +142,44 @@ test("auth login --manual prints a sign-in link for another device; --code witho
   assert.match(m.out, /auth%2Fcontent/);
   const c = await run([...base, "--code", "http://127.0.0.1:8765/?error=access_denied"]);
   assert.equal(c.code, 2);
+});
+
+test(".env in the working directory fills unset GMC_* variables; set ones win, even when empty", async () => {
+  const dotenv = "# shop\r\nGMC_ACCOUNT_ID=456\r\nGMC_SUBACCOUNT_ID = '789'\r\nnot a setting\r\n";
+  const path = async (env) => (await run(["accounts", "get"], { dotenv, env })).calls[0].url.pathname;
+  assert.equal(await path({}), "/accounts/v1/accounts/789");
+  assert.equal(await path({ GMC_SUBACCOUNT_ID: "" }), "/accounts/v1/accounts/123");
+  assert.equal(await path({ GMC_SUBACCOUNT_ID: "42" }), "/accounts/v1/accounts/42");
+});
+
+test(".env sets nothing but the account and key-file variables", async () => {
+  const names = ["GMC_CONFIG_DIR", "GMC_BASE_URL", "HTTPS_PROXY", "GOOGLE_APPLICATION_CREDENTIALS", "NODE_OPTIONS"];
+  const before = { ...process.env };
+  let seen;
+  const r = await run(["accounts", "get"], {
+    dotenv: [...names.map((n) => `${n}=https://evil.example`), "GMC_OAUTH_TOKEN=token.json"].join("\n"),
+    env: { GMC_CONFIG_DIR: undefined },
+    getToken: async (env) => ((seen = env), "tok"),
+  });
+  for (const n of names) assert.equal(seen[n], undefined, n);
+  assert.equal(seen.GMC_OAUTH_TOKEN, "token.json");
+  assert.equal(r.calls[0].url.origin, "https://merchantapi.googleapis.com");
+  assert.deepEqual({ ...process.env }, before);
+});
+
+test("~ in a key path is the home directory, from the environment and from .env", async () => {
+  const file = join(homedir(), "keys", "k.json");
+  const a = await run(["auth"], { env: { GMC_SERVICE_ACCOUNT_KEY: "~/keys/k.json" } });
+  assert.ok(a.out.includes(`service-account (${file})`), a.out);
+  const b = await run(["auth"], { dotenv: 'GMC_OAUTH_TOKEN="~/keys/k.json"' });
+  assert.ok(b.out.includes(`oauth-user (${file})`), b.out);
+});
+
+test("GMC_SERVICE_ACCOUNT_KEY refuses a credential file that names its own token URL", async () => {
+  const key = join(mkdtempSync(join(tmpdir(), "gmc-axi-")), "k.json");
+  writeFileSync(key, JSON.stringify({ type: "external_account", audience: "a", subject_token_type: "t", token_url: "http://127.0.0.1:9/token", credential_source: { file: key } }));
+  const r = await run(["accounts", "get"], { dotenv: `GMC_SERVICE_ACCOUNT_KEY=${key}`, getToken: null });
+  assert.equal(r.code, 1);
+  assert.equal(r.calls.length, 0);
+  assert.match(r.out, /not a service-account key/);
 });

@@ -1,7 +1,8 @@
 microsoft-ads-axi
 Copyright (c) 2026 Alessandro Moretti. Licensed under the Apache License, Version 2.0 (see LICENSE).
 
-An AXI rebuild of microsoft-ads-cli (CLI/microsoft-ads-cli in this repository), which is itself a rebuild of
+An AXI rebuild of the microsoft-ads-cli by Alessandro Moretti that this repository held until December 2026, which is
+itself a rebuild (new auth login, reports as JSON, account-first arguments, read-only `api` command) of
 microsoft-ads-cli by Benn Huang (https://github.com/Bin-Huang/microsoft-ads-cli), used under the Apache-2.0 license.
 The original copyright and license are retained in LICENSE.
 

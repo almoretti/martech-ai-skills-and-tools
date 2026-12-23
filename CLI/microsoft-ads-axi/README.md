@@ -1,8 +1,8 @@
 # microsoft-ads-axi
 
 A read-only [AXI](https://axi.md) for the **Microsoft Advertising (Bing Ads) REST API v13**, built for AI agents
-and usable by humans. It is the AXI rebuild of [`microsoft-ads-cli`](../microsoft-ads-cli), with the same login and
-credentials file, every one of its commands, and wider coverage.
+and usable by humans. It is the AXI rebuild of `microsoft-ads-cli`, with the same login and credentials file,
+every one of its commands, and wider coverage ([what changed](../../docs/migrating-to-axi.md)).
 
 - **AXI output**: TOON on stdout, a live home view (auth status and your accounts), `help[]` next steps, counts
   (`50 of 847 total`), explicit empty states, long text truncated with its size (`--full`), structured errors with
@@ -39,7 +39,7 @@ device; after signing in, the page fails to load `localhost` (expected). Run the
 - Optional `--account-id` / `--customer-id` save defaults, so the account ID can be left off commands.
 - `--no-browser` prints the sign-in URL instead of opening it.
 
-Credentials are saved to `~/.config/microsoft-ads-cli/credentials.json` (the same file `microsoft-ads-cli` uses) and
+Credentials are saved to `~/.config/microsoft-ads-cli/credentials.json` (the file `microsoft-ads-cli` used) and
 the access token refreshes on use. Alternatives: `--credentials <path>` or `MICROSOFT_ADS_CREDENTIALS`, or
 `MICROSOFT_ADS_ACCESS_TOKEN` + `MICROSOFT_ADS_DEVELOPER_TOKEN` (no refresh). `microsoft-ads-axi auth status` shows
 where credentials come from without a network call.
