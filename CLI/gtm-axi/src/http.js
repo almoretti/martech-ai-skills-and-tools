@@ -28,19 +28,40 @@ function refusal(status, error = {}) {
   };
 }
 
-const DRAFT = /^(accounts\/\d+\/containers\/\d+)\/workspaces(?:$|\/(\d+))/;
+// Every write there is. Publishing, set_latest and reauthorize are not among them, nor is deleting anything but a tag,
+// trigger or variable of a draft; no path that is not listed is sent.
+const CONTAINER = "accounts/\\d+/containers/\\d+";
+const WRITES = [
+  ["POST", "/workspaces"],
+  ["PUT", "/workspaces/\\d+"],
+  ["POST", "/workspaces/\\d+:sync"],
+  ["POST", "/workspaces/\\d+/(?:tags|triggers|variables|built_in_variables)"],
+  ["PUT", "/workspaces/\\d+/(?:tags|triggers|variables)/\\d+"],
+  ["DELETE", "/workspaces/\\d+/(?:tags|triggers|variables)/\\d+"],
+  ["POST", "/workspaces/\\d+/(?:tags|triggers|variables)/\\d+:revert"],
+  ["POST", "/workspaces/\\d+:create_version", "staging"],
+  ["POST", "/environments"],
+  ["PUT", "/environments/\\d+"],
+].map(([method, path, access]) => ({ method, path: new RegExp(`^${CONTAINER}${path}$`), access }));
+const READ = /^accounts(?:\/\w+)*(?:\/containers:lookup|\/versions:live|\/version_headers:latest)?$/;
+
+function checkAllowed(ctx, method, path) {
+  const allowed = method === "GET" ? READ.test(path) : ctx.write && WRITES.some((w) => w.method === method && w.path.test(path) && (!w.access || w.access === ctx.write));
+  if (!allowed) throw new Error(`refused ${method} ${path}: only reads and confirmed writes to a draft or an environment are sent`);
+}
 
 // Whether a write whose answer never came was done is unknown: repeating it could do it twice.
 function unknownOutcome(path, what) {
-  const [, container, workspace] = DRAFT.exec(path);
+  const [, container, kind, id, saves] = /^(accounts\/\d+\/containers\/\d+)\/(\w+)(?:\/(\d+))?(:create_version)?/.exec(path);
+  const check = saves ? `versions ${container}` : kind === "workspaces" && id ? `status ${container} --workspace ${id}` : `${kind} ${container}`;
   return new AxiError(`${what}; the change may or may not have been made, and was not sent again`, "OUTCOME_UNKNOWN", [
-    `Check before repeating it: \`${workspace ? `${BIN} status ${container} --workspace ${workspace}` : `${BIN} workspaces ${container}`}\``,
+    `Check before repeating it: \`${BIN} ${check}\`${saves ? `; when the version was saved, workspace ${id} is gone from \`${BIN} workspaces ${container}\`` : ""}`,
   ]);
 }
 
 export async function request(ctx, path, query = {}, { method = "GET", body } = {}) {
   const write = method !== "GET";
-  if (write && !(ctx.write && DRAFT.test(path))) throw new Error(`refused ${method} ${path}: only confirmed writes to a workspace are sent`);
+  checkAllowed(ctx, method, path);
   const authHeaders = await (ctx.authHeaders ??= ctx.getAuthHeaders(ctx.env, ctx.write)); // one token serves the whole run
   const search = new URLSearchParams(Object.entries(query).flatMap(([k, v]) => (v === undefined ? [] : [v].flat().map((x) => [k, x])))).toString();
   const url = `${API}/${path}${search ? `?${search}` : ""}`;
@@ -71,8 +92,9 @@ export async function request(ctx, path, query = {}, { method = "GET", body } = 
 
     const { quota, daily, disabled } = refusal(res.status, data.error);
     if (write && res.status >= 500) throw unknownOutcome(path, `Tag Manager API ${res.status}: ${data.error?.message || "server error"}`);
-    // Google checks no fingerprint on DELETE: after a wait the item may be another than the one just compared
-    const waits = quota ? (daily || method === "DELETE" ? [] : QUOTA_WAITS) : [500, 502, 503, 504].includes(res.status) ? SERVER_WAITS : [];
+    // Google checks no fingerprint on these: after a wait the item or draft may be another than the one just looked at
+    const once = method === "DELETE" || path.endsWith(":create_version");
+    const waits = quota ? (daily || once ? [] : QUOTA_WAITS) : [500, 502, 503, 504].includes(res.status) ? SERVER_WAITS : [];
     if (attempt < waits.length) {
       const asked = Number(res.headers?.get?.("retry-after")) || 0;
       // a short Retry-After does not outlast the 100 seconds the quota is counted over
@@ -91,8 +113,10 @@ export async function request(ctx, path, query = {}, { method = "GET", body } = 
     const help = [];
     if (res.status === 401) help.push(`Credentials were rejected: run \`${BIN} auth login\` again`);
     if (disabled) help.push("Enable the Tag Manager API in the credentials' Cloud project");
-    else if (res.status === 403 && write) {
-      help.push("Changing a draft takes Edit access to the container (Tag Manager: Admin, User Management), for a service account's email too", `and a sign-in with the edit scope: \`${BIN} auth login --write\`; gcloud's own login needs https://www.googleapis.com/auth/tagmanager.edit.containers among its --scopes`);
+    else if (res.status === 403 && path.endsWith(":create_version")) {
+      help.push("Saving a version takes Approve access to the container (Tag Manager: Admin, User Management), for a service account's email too", `and a sign-in with the versions scope: \`${BIN} auth login --staging\`; gcloud's own login needs https://www.googleapis.com/auth/tagmanager.edit.containerversions among its --scopes`);
+    } else if (res.status === 403 && write) {
+      help.push("Changing a draft or an environment takes at least Edit access to the container (Tag Manager: Admin, User Management), for a service account's email too", `and a sign-in with the edit scope: \`${BIN} auth login --write\`; gcloud's own login needs https://www.googleapis.com/auth/tagmanager.edit.containers among its --scopes`);
     } else if (res.status === 403) help.push(`This account has no access to it: run \`${BIN} accounts\` to see what it can read`, `If the sign-in lacks the Tag Manager scope, run \`${BIN} auth login\``);
     if (write && ([409, 412].includes(res.status) || /fingerprint/i.test(msg))) help.push("The item changed since the dry-run: run it with --dry-run again and use the new fingerprint");
     if (res.status === 404) help.push(`Run \`${BIN} accounts\` and \`${BIN} containers <account>\` to see what this account can read`);

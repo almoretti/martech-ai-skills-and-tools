@@ -1,5 +1,5 @@
 // gtm-axi: an AXI for Google Tag Manager (API v2). It reads, and changes drafts
-// (workspaces) when told so with --yes; it has no command that saves, publishes or touches the live version.
+// (workspaces), versions and environments when told so with --yes; it has no command that publishes to or touches Live.
 import { runAxiCli } from "axi-sdk-js";
 import { BIN } from "./args.js";
 import { auth, googleHeaders } from "./auth.js";
@@ -7,6 +7,7 @@ import * as read from "./commands.js";
 import { jsonOptions, wantsJson } from "./json.js";
 import { present } from "./output.js";
 import { createRedactor } from "./redact.js";
+import { environment, environments, previewLink, version } from "./staging.js";
 import { VERSION } from "./version.js";
 import { status, workspace, workspaces } from "./workspace.js";
 import { builtins, isVerb, writeItem } from "./write.js";
@@ -71,6 +72,28 @@ const HELP = {
     flags: { ...WORKSPACE_HELP, "--name": "create, rename: the name", ...WRITE_HELP, "--json": "JSON instead of TOON" },
     examples: [`${BIN} workspace create GTM-XXXX --name "Checkout" --dry-run`],
   },
+  version: {
+    description: "Save a draft as a version, to test it with an environment. Nothing goes live, but the Latest environment shows it at once. Google deletes the workspace and makes a new one. Publishing is left to a person in Tag Manager",
+    usage: `${BIN} version create <container> --workspace <name or id> --name <name> --dry-run | --yes`,
+    container: CONTAINER_HELP,
+    flags: { ...WORKSPACE_HELP, "--name": "the version's name (required)", "--dry-run": "show the whole draft, what to look at in it and its conflicts; changes nothing", "--yes": "send it (required); needs `auth login --staging`", ...FULL_HELP, ...JSON_HELP },
+    examples: [`${BIN} version create GTM-XXXX --workspace "Checkout" --name "Checkout events" --dry-run`],
+  },
+  environments: { description: "Environments of a container with the version each shows", container: CONTAINER_HELP, flags: JSON_HELP, examples: [`${BIN} environments GTM-XXXX`] },
+  environment: {
+    description: "Show, create or update an environment, or point one at a saved version. Pointing is publishing to that environment: every site that carries its snippet gets the version at once, visitors included. Only environments of type user: Live and Latest, and deleting one, are left to Tag Manager",
+    usage: `${BIN} environment show <container> <name or id>  |  ${BIN} environment create <container> --name <name> [--description <text>] [--url <page>] --dry-run | --yes  |  ${BIN} environment update <container> <name or id> [--name …] [--description …] [--url …] --dry-run | --yes --fingerprint <value>  |  ${BIN} environment point <container> <name or id> --version <number> --dry-run | --yes --fingerprint <value> --confirm <name>`,
+    container: CONTAINER_HELP,
+    flags: { "--name": "create, update: the name", "--description": "create, update: a description", "--url": "create, update: the page a preview opens by default", "--version": "point: the saved version to show", "--confirm": "point: the environment's exact name (required with --yes)", ...WRITE_HELP, "--json": "JSON instead of TOON" },
+    examples: [`${BIN} environment point GTM-XXXX "Staging" --version 12 --dry-run`],
+  },
+  "preview-link": {
+    description: "A Tag Assistant link that opens a page with the version an environment shows. The link is a secret, and testing with it sends real data. Best effort: Google does not document its form",
+    usage: `${BIN} preview-link <container> <environment name or id> --url <page>`,
+    container: CONTAINER_HELP,
+    flags: { "--url": "the page to test, http or https (required)", "--json": "JSON instead of TOON" },
+    examples: [`${BIN} preview-link GTM-XXXX "Staging" --url https://staging.example.com/`],
+  },
   trigger: itemHelp("trigger", `"CE - purchase" --workspace "Checkout" --body @trigger.json`),
   variable: itemHelp("variable", `"DLV - value" --workspace "Checkout" --param name=ecommerce.value`),
   builtins: {
@@ -81,8 +104,8 @@ const HELP = {
     examples: [`${BIN} builtins enable GTM-XXXX clickText clickUrl --workspace "Checkout" --dry-run`],
   },
   auth: {
-    description: "Browser OAuth with a Desktop-app client (or GTM_CLIENT_ID/GTM_CLIENT_SECRET). The sign-in is read-only unless --write, which also lets it edit drafts, never publish. No browser here: --manual prints a link to open anywhere, then --code takes the URL you land on; repeat the two client flags with it unless the variables are set",
-    usage: `${BIN} auth login [--client-id <id> --client-secret <secret>] [--write] [--manual | --code <url>]  |  ${BIN} auth status`,
+    description: "Browser OAuth with a Desktop-app client (or GTM_CLIENT_ID/GTM_CLIENT_SECRET). The sign-in is read-only unless --write, which also lets it edit drafts and environments, or --staging, which lets it save versions as well. Neither can publish to Live. No browser here: --manual prints a link to open anywhere, then --code takes the URL you land on; repeat the two client flags with it unless the variables are set",
+    usage: `${BIN} auth login [--client-id <id> --client-secret <secret>] [--write | --staging] [--manual | --code <url>]  |  ${BIN} auth status`,
     examples: [`${BIN} auth status`, `${BIN} auth login --manual`],
   },
 };
@@ -95,12 +118,14 @@ read:     overview, tags, tag <id or name>, triggers, variables, versions
 check:    diff [from] [to], audit (both experimental)
 drafts:   workspaces, status, workspace create|rename|sync, builtins, builtins enable,
           tag|trigger|variable create|update|delete|revert, tag pause|unpause
+staging:  version create, environments, environment show|create|update|point, preview-link <environment> --url <page>
 other:    auth login|status
 The live version is read unless --version <number> names another. --file <export.json> reads a Tag Manager export
 instead, with no sign-in and no request. --json prints JSON instead of TOON.
-Secrets are hidden in all output. Custom HTML and template code are left out unless --full.
-Only drafts can be changed, never the live version: nothing here publishes. Look with --dry-run, then send with --yes and
-the --fingerprint it printed. Needs \`${BIN} auth login --write\` and an explicit --workspace.
+Secrets are hidden in all output, except the code in the link \`preview-link\` prints. Custom HTML and template code are left out unless --full.
+Drafts, versions and environments can be changed, never Live. Look with --dry-run, then send with --yes and the
+--fingerprint it printed (none to create). Needs \`${BIN} auth login --write\`, or --staging to save versions.
+\`environment point\` is publishing to that environment: every site that carries its snippet gets the version at once.
 Requests go out 4 seconds apart: Google allows 25 per 100 seconds for a Cloud project.
 auth (first match): GTM_SERVICE_ACCOUNT_KEY, GTM_OAUTH_TOKEN, ~/.config/gtm-axi/credentials.json (auth login), Application Default Credentials
 env: GTM_CONTAINER (default container), GTM_CLIENT_ID / GTM_CLIENT_SECRET (OAuth client for auth login)
@@ -110,21 +135,21 @@ export async function main({ argv = process.argv.slice(2), env = process.env, fe
   const ctx = { env, fetchImpl, getAuthHeaders, sleep, now, json: wantsJson(argv), redactor: createRedactor() };
   const { home, ...commandFns } = read;
   const drafts = {
-    workspaces, workspace, status, builtins,
+    workspaces, workspace, status, builtins, version, environments, environment, "preview-link": previewLink,
     tag: (c, args) => (isVerb(args[0]) ? writeItem(c, "tag", args) : read.tag(c, args)),
     trigger: (c, args) => writeItem(c, "trigger", args),
     variable: (c, args) => writeItem(c, "variable", args),
   };
   const commands = Object.fromEntries(
     Object.entries({ ...commandFns, ...drafts, auth }).map(([name, fn]) => {
-      const run = present(ctx, (args) => fn(ctx, args));
+      const run = present(ctx, (args) => fn(ctx, args), { mayShowPreview: name === "preview-link" });
       return [name, (args) => (args.includes("--help") ? helpFor(name) : run(args))];
     }),
   );
   // Shadows axi-sdk-js's own update, which installs whatever npm has under this name; this CLI is not published there.
   commands.update = () => ({ update: "from the repository, not npm", steps: ["In your clone of martech-ai-skills-and-tools: `git pull`", `Then in CLI/${BIN}: \`npm install\``] });
   await runAxiCli({
-    description: "Google Tag Manager for agents: containers, tags, triggers, variables, versions, export files, diff and audit; edits drafts with --yes, never publishes",
+    description: "Google Tag Manager for agents: containers, tags, triggers, variables, versions, export files, diff and audit; edits drafts, saves versions and points environments with --yes, never publishes to Live",
     version: VERSION,
     argv,
     stdout,

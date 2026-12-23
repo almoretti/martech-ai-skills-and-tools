@@ -460,6 +460,6 @@ test("builtins: list, and enable only what is missing", async () => {
   assert.match((await send(["builtins", "enable", PATH, "pagePath", "--workspace", "3"])).out, /nothing was sent/);
 });
 
-test("there is no command for raw requests, versions or publishing", async () => {
+test("there is no command for raw requests or publishing", async () => {
   for (const name of ["raw", "publish", "request"]) assert.match((await run([name])).out, /Unknown command/i);
 });

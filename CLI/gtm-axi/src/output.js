@@ -66,12 +66,20 @@ function layOut(v, { json, full }, key, inRow = false) {
 const redactError = (redactor, err) =>
   new AxiError(redactor.text(err?.message ?? String(err)), err instanceof AxiError ? err.code : "UNKNOWN", (err?.suggestions ?? []).map(redactor.text));
 
+// The one exception to hiding: the Tag Assistant link of `preview-link` does not work without the environment's
+// authorizationCode. Only cli.js can allow it, for that command alone; everything else in the link is cleaned like any text.
+function previewLink(redactor, { container, environmentId, page, code }) {
+  const [gtm, id, url] = [container, environmentId, page].map((s) => encodeURIComponent(redactor.text(s)));
+  return `https://www.googletagmanager.com/start_preview/gtm?id=${gtm}&gtm_auth=${encodeURIComponent(code)}&gtm_preview=env-${id}&gtm_debug=x&url=${url}`;
+}
+
 // `rows` names the key of the view that becomes `rows` in JSON; `more` says that some were cut off.
-export function present(ctx, run) {
+export function present(ctx, run, { mayShowPreview = false } = {}) {
   return async (args) => {
     try {
-      const { view, rows, more = false, full = false } = await run(args);
+      const { view, rows, more = false, full = false, preview } = await run(args);
       const out = layOut(ctx.redactor.clean(view, { bodies: full }), { json: ctx.json, full });
+      if (mayShowPreview && preview) return { preview_link: previewLink(ctx.redactor, preview), ...out };
       return ctx.json && rows ? rowsDoc(out, rows, { more }) : out;
     } catch (err) {
       throw redactError(ctx.redactor, err);

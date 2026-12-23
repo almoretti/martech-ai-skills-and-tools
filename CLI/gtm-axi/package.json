@@ -1,7 +1,7 @@
 {
   "name": "gtm-axi",
   "version": "0.1.0",
-  "description": "Google Tag Manager AXI for AI agents (and humans): containers, tags, triggers, variables, versions, export files, diff, audit; edits drafts, never publishes; TOON output",
+  "description": "Google Tag Manager AXI for AI agents (and humans): containers, tags, triggers, variables, versions, export files, diff, audit; edits drafts, saves versions and points environments, never publishes to Live; TOON output",
   "type": "module",
   "bin": {
     "gtm-axi": "bin/gtm-axi.js"

@@ -254,6 +254,11 @@ export function createRedactor() {
   return {
     learn(raw) {
       learn(raw);
+      // An environment's code opens its drafts to anyone: hidden everywhere, whatever it looks like.
+      JSON.stringify(raw, (key, v) => {
+        if (key === "authorizationCode" && typeof v === "string" && v && !known.includes(v)) known.push(v);
+        return v;
+      });
       known.sort((a, b) => b.length - a.length);
     },
     text,

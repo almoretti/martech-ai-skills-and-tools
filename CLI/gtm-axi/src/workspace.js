@@ -74,12 +74,8 @@ const conflictRow = (m, c) => {
 };
 const RESOLVE = "Conflicts are resolved in Tag Manager: open `link`";
 
-export async function status(ctx, args) {
-  const { flags, positional } = parseArgs(args, { workspace: "string", full: "boolean", json: "boolean" }, "status");
-  const container = takeContainer(ctx, positional);
-  noMore(positional, "status");
-  needWorkspace(flags, "status");
-  const draft = await openWorkspace(ctx, container, flags.workspace);
+// The whole draft for reading: what it changes, what to look at in it, its conflicts.
+export async function describeDraft(ctx, draft, { full }) {
   const { from, to, changes, conflicts } = await readDraft(ctx, draft);
   const rows = changes.map(({ key, item, id, entity, before, deleted }) => {
     const after = deleted ? undefined : entity;
@@ -87,20 +83,27 @@ export async function status(ctx, args) {
   });
   const count = (change) => rows.filter((r) => r.change === change).length;
   return {
-    rows: "changes",
-    full: flags.full,
     view: {
-      ...draft.head,
       compared_with: { version: from.version.containerVersionId ?? "none saved yet", name: from.version.name ?? "" },
       note: LATEST_NOTE,
-      ...(flags.full ? { warning: FULL_WARNING } : {}),
+      ...(full ? { warning: FULL_WARNING } : {}),
       conflicts: conflicts.length ? conflicts.map((m) => conflictRow(m, to)) : "0 conflicts",
       added: count("added"), deleted: count("deleted"), changed: count("changed"),
       count: rows.length,
       changes: rows.length ? rows : "0 changes in this draft",
-      help: ["Nothing here is live until a person publishes it in Tag Manager: open `link`", ...(conflicts.length ? [`${RESOLVE}; in their fields, before is the version and after the draft`] : []), ...(flags.full ? [] : ["Add --full for whole values and code"])],
     },
+    help: [...(conflicts.length ? [`${RESOLVE}; in their fields, before is the version and after the draft`] : []), ...(full ? [] : ["Add --full for whole values and code"])],
   };
+}
+
+export async function status(ctx, args) {
+  const { flags, positional } = parseArgs(args, { workspace: "string", full: "boolean", json: "boolean" }, "status");
+  const container = takeContainer(ctx, positional);
+  noMore(positional, "status");
+  needWorkspace(flags, "status");
+  const draft = await openWorkspace(ctx, container, flags.workspace);
+  const { view, help } = await describeDraft(ctx, draft, flags);
+  return { rows: "changes", full: flags.full, view: { ...draft.head, ...view, help: ["Nothing here is live until a person publishes it in Tag Manager: open `link`", ...help] } };
 }
 
 // ---- workspace create, rename, sync, delete ------------------------------------------------------------------------

@@ -1,12 +1,12 @@
 ---
 name: gtm-axi
 description: >
-  Google Tag Manager containers through gtm-axi: reads them, and edits drafts (workspaces) only with --yes, never the
-  live version. Use when the user asks what is in a GTM container: which
+  Google Tag Manager containers through gtm-axi: reads them, and edits drafts (workspaces), saves versions and
+  points environments only with --yes, never the live version. Use when the user asks what is in a GTM container: which
   tags, triggers and variables it has, what fires a tag, what blocks it, its consent settings, setup and teardown tags,
   where an id is set, which version is live, what changed between two versions, what to clean up, or what a Tag Manager
-  export file holds, or wants a tag, trigger or variable created, changed, paused or deleted in a draft. Triggers: "GTM", "Tag Manager",
-  "GTM-XXXX", "what fires this tag", "list our tags", "container export", "consent settings of our tags", "what changed in GTM", "audit our container", "unused triggers", "pause this tag", "add a trigger in GTM", "what is in this workspace".
+  export file holds, or wants a tag, trigger or variable created, changed, paused or deleted in a draft, or a draft tested on staging with an environment or a preview link. Triggers: "GTM", "Tag Manager",
+  "GTM-XXXX", "what fires this tag", "list our tags", "container export", "consent settings of our tags", "what changed in GTM", "audit our container", "unused triggers", "pause this tag", "add a trigger in GTM", "what is in this workspace", "GTM environment", "preview link", "test this on staging".
 ---
 
 # gtm-axi
@@ -66,7 +66,7 @@ Both are experimental.
 
 ## Editing drafts
 
-Only when the user asked for the change. Nothing here publishes: a person does that in Tag Manager.
+Only when the user asked for the change. Nothing here publishes to Live: a person does that in Tag Manager.
 
 ```bash
 gtm-axi workspaces GTM-XXXX
@@ -91,6 +91,25 @@ gtm-axi status GTM-XXXX --workspace "Checkout"   # the whole draft: fields, flag
 - `flagged` says look here; no flag does not mean safe.
 - Conflicts and deleting a workspace are for Tag Manager: give the link.
 
+## Testing on staging
+
+```bash
+gtm-axi version create GTM-XXXX --workspace "Checkout" --name "Checkout events" --dry-run   # then --yes
+gtm-axi environments GTM-XXXX                                                               # which version each shows
+gtm-axi environment point GTM-XXXX "Staging" --version 12 --dry-run   # then --yes --fingerprint <…> --confirm "Staging"
+gtm-axi preview-link GTM-XXXX "Staging" --url https://staging.example.com/
+```
+
+Same rule: dry-run, show it, wait for the user's yes for that very step. Also `environment show|create|update`.
+
+- `version create` needs `auth login --staging`. Tell the user before that Google deletes the workspace and makes a new one, and use the
+  printed `new_workspace_id` from then on. Changes made since the dry-run are saved too: check with `diff`.
+- `environment point` is publishing to that environment: every site that carries its snippet gets the version at once. Ask which
+  sites those are. `--confirm` is the name the user agreed to; never fill it in on your own.
+- Live and Latest cannot be changed here, nor an environment deleted: give the link.
+- The preview link is a secret: give it to the user only, never put it in a file, ticket or message to others, and don't open it
+  yourself. Tell them that testing sends real data, orders and conversions included. It is best effort: Google does not document it.
+
 ## Quota
 
 Google allows 25 requests per 100 seconds for a Cloud project. Requests are 4 seconds apart within one run only: run commands
@@ -101,7 +120,7 @@ and use `--file`.
 ## Auth
 
 First match: `GTM_SERVICE_ACCOUNT_KEY`, `GTM_OAUTH_TOKEN`, the file `gtm-axi auth login` saves, Application Default
-Credentials. Writes need `auth login --write`; `auth status` shows `access`. `auth login` needs a person at a browser, so the user runs it (`--manual`, then `--code` with the same client
+Credentials. Writes need `auth login --write`, saving versions `auth login --staging`; `auth status` shows `access`. `auth login` needs a person at a browser, so the user runs it (`--manual`, then `--code` with the same client
 flags, when this machine has none). `GTM_CONTAINER` sets a default container.
 
 ## Exit codes

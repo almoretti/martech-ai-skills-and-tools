@@ -41,7 +41,7 @@ async function readVersion(ctx, container, path, id) {
   }
 }
 
-const checkVersion = (id) => {
+export const checkVersion = (id) => {
   if (id !== undefined && !/^\d+$/.test(id)) throw usage(`a version is a number, got \`${id}\``, [`Run \`${BIN} versions\` to list them`]);
 };
 

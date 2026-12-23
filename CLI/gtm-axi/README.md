@@ -1,8 +1,8 @@
 # gtm-axi
 
 An [AXI](https://axi.md) for **Google Tag Manager** (API v2), built for AI agents and usable by humans.
-It reads containers and, only with `--yes`, edits drafts (workspaces). It never touches the live version: no command saves a
-version or publishes. The sign-in is read-only unless you ask for `auth login --write`.
+It reads containers and, only with `--yes`, edits drafts (workspaces), saves them as versions and points environments at a
+version. No command publishes to Live. The sign-in is read-only unless you ask for `auth login --write` or `--staging`.
 
 > **Not yet run against a live container.** Request paths were checked against Google's discovery document, and the tests
 > use mocks and a made-up export. Compare the first results with Tag Manager.
@@ -13,6 +13,7 @@ version or publishes. The sign-in is read-only unless you ask for `auth login --
 - **Comparing and checking** (experimental): `diff` lists what changed between two versions, `audit` what is worth checking in
   a web container.
 - **Editing a draft**: tags, triggers, variables, built-in variables and workspaces, see [below](#editing-a-draft).
+- **Testing a draft without publishing it**: versions, environments and a preview link, see [below](#testing-a-draft-versions-and-environments).
 - **The live version** is read by default; `--version <number>` reads another.
 - **`--file <export.json>`** reads a Tag Manager export (Admin, Export Container): no sign-in and no request.
 - **`--json`** on every read command prints one JSON document instead of TOON.
@@ -22,7 +23,7 @@ version or publishes. The sign-in is read-only unless you ask for `auth login --
   another and expect retries (`retry 1: HTTP 403 (quota), waiting 8s`) when several follow closely. Google reports a used-up quota as a 403, like a refusal: this tool retries the
   first (`QUOTA_EXCEEDED` when it gives up, after two minutes) and not the second (`HTTP_403`).
 
-Left out: zones, folders, destinations, user permissions, templates, saving and publishing versions, bulk updates, and resolving
+Left out: zones, folders, destinations, user permissions, templates, publishing to Live and going back to an earlier version, setting the latest version, quick previews, new environment codes, deleting environments, bulk updates, and resolving
 conflicts (the draft's Tag Manager link is given instead). The clients and transformations of a server container
 are only counted.
 
@@ -54,9 +55,11 @@ gtm-axi                 # lists your accounts
 (expected): pass the URL from the address bar to `gtm-axi auth login --code "<url>"`, repeating both client flags unless the
 two variables are set: nothing is saved before that step.
 
-`auth login --write` also asks for `tagmanager.edit.containers`, which edits drafts and cannot publish. A saved read-only login
+`auth login --write` also asks for `tagmanager.edit.containers`, which edits drafts and environments. `auth login --staging` asks for
+that and `tagmanager.edit.containerversions`, which saves versions; `auth status` then shows `access: staging`. Neither can publish
+to Live: the publish scope is never asked for. A saved read-only login
 is refused before any request of a write; a service account's rights are known only to Google, which answers 403 when they do
-not suffice. For gcloud credentials, add that scope to `--scopes`.
+not suffice. For gcloud credentials, add these scopes to `--scopes`.
 
 Enable the **Tag Manager API** in the GCP project of the OAuth client or service account. With gcloud credentials that is their
 quota project (`gcloud auth application-default set-quota-project <project>`).
@@ -116,6 +119,32 @@ gtm-axi status GTM-XXXX --workspace "Checkout"              # the whole draft; p
   draft that is not synced, other people's changes show as well.
 - Deleting a workspace is refused, with its Tag Manager link.
 
+### Testing a draft: versions and environments
+
+```bash
+gtm-axi version create GTM-XXXX --workspace "Checkout" --name "Checkout events" --dry-run
+gtm-axi version create GTM-XXXX --workspace "Checkout" --name "Checkout events" --yes
+gtm-axi environments GTM-XXXX
+gtm-axi environment create GTM-XXXX --name "Staging" --url https://staging.example.com/ --yes
+gtm-axi environment point GTM-XXXX "Staging" --version 12 --dry-run
+gtm-axi environment point GTM-XXXX "Staging" --version 12 --yes --fingerprint 1700000000000 --confirm "Staging"
+gtm-axi preview-link GTM-XXXX "Staging" --url https://staging.example.com/cart
+```
+
+- **`version create`** saves a draft as a version. **Google deletes the workspace** when it does and makes a new one, which is
+  printed with the version. The dry-run shows the whole draft, what is `flagged` and its conflicts. There is no fingerprint for a whole
+  draft: what others change after the dry-run is saved too, so compare with `diff` afterwards. A compiler or sync error exits 1.
+  Live stays as it is; the Latest environment shows the new version at once.
+- **`environment point` is publishing to that environment**: every site that carries its snippet gets the version at once,
+  visitors included. It needs `--yes`, the fingerprint of the dry-run and `--confirm` with the environment's exact name, and
+  reads the result back.
+- `environment show`, `create` and `update` (name, description, default page). An update keeps the version. One that
+  shows a draft instead of a version cannot be updated here, as it would lose it.
+- Only environments of type `user` are changed. Changing Live or Latest, and deleting any, is refused with the Tag Manager link.
+- **`preview-link`** prints a link that opens the page in Tag Assistant with the environment's version. **It is a secret**: whoever has it
+  can see that environment. **Testing sends real data**: tags fire, and hits, conversions and orders count. Google does not document
+  the form of the link, so it is best effort.
+
 ### Things to check: `audit`
 
 `gtm-axi audit GTM-XXXX`, also with `--version` or `--file`, for web containers. Each row is something to look at, and may be
@@ -148,7 +177,7 @@ Containers often hold API secrets and tokens. Every output, errors included, pas
 - by the name of the tag, trigger or variable (a constant called "MP API secret");
 - by their form (Google, Meta, Stripe, AWS, GitHub, Slack and other keys, JWTs, private keys, Slack webhooks, passwords and keys in URLs).
 
-A value found by the first two ways is also hidden wherever else it turns up. An environment's `authorizationCode` is always hidden. Custom HTML, custom JavaScript and template code are left out unless
+A value found by the first two ways is also hidden wherever else it turns up. An environment's `authorizationCode` is always hidden, except in the link `preview-link` prints. Custom HTML, custom JavaScript and template code are left out unless
 `--full`. **This cannot catch everything**: a secret with an ordinary name and no known form is shown, so look before sharing
 output, above all with `--full`.
 
@@ -159,7 +188,7 @@ npm test      # mocked API and token: no credentials or network needed
 ```
 
 `src/`: `http.js` and `auth.js` (requests, sign-in), `source.js` (live, version or file), `container.js` (a version and its
-references), `compare.js` (what differs between two entities), `audit.js` (the checks), `commands.js` (raw data in, raw view out), `workspace.js` (drafts), `write.js` (the one writer for tags, triggers and variables),
+references), `compare.js` (what differs between two entities), `audit.js` (the checks), `commands.js` (raw data in, raw view out), `workspace.js` (drafts), `staging.js` (versions, environments, preview link), `write.js` (the one writer for tags, triggers and variables),
 `confirm.js` (what a write needs first), `risks.js` (what is flagged), `redact.js` and `output.js` (the only way out).
 `test/fixtures/web-container-export.json` is a made-up web container.
 
