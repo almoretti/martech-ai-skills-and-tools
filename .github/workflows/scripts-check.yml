@@ -1,11 +1,12 @@
 name: scripts-check
 
-# Syntax-checks every bundled skill script so a broken edit never ships to the marketplace.
+# Checks every bundled skill script, and that nah's agents match its roles, so a broken edit never ships to the marketplace.
 
 on:
   push:
     paths:
       - 'skills/**/scripts/**'
+      - 'plugins/nah/**'
   pull_request:
   workflow_dispatch:
 
@@ -20,4 +21,11 @@ jobs:
       - name: node --check
         run: for f in skills/*/scripts/*.mjs; do node --check "$f"; done
       - name: shellcheck
-        run: shellcheck -S warning skills/*/scripts/*.sh
+        run: shellcheck -S warning skills/*/scripts/*.sh plugins/nah/skills/nah/scripts/*
+      - name: nah agents match their roles
+        run: |
+          bash plugins/nah/skills/nah/scripts/build-agents.sh
+          if ! git diff --exit-code plugins/nah/agents; then
+            echo "::error::plugins/nah/agents differs from roles/. Edit plugins/nah/skills/nah/roles/<role>.md, run build-agents.sh and commit both. (nah-judge.md is written by hand and has no role file.)"
+            exit 1
+          fi

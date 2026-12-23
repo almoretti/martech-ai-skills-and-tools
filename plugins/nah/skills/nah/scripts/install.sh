@@ -28,7 +28,7 @@ else
 fi
 if command -v pi >/dev/null; then
   echo "pi: $(pi --version 2>/dev/null | head -1)"
-  pi --no-extensions --list-models 2>/dev/null | grep -q 'openai-codex' || echo "NOTE: no openai-codex models listed; run \`pi\` then \`/login openai-codex\` for the GPT reviewer"
+  grep -q 'openai-codex' <<<"$(pi --no-extensions --list-models 2>/dev/null)" || echo "NOTE: no openai-codex models listed; run \`pi\` then \`/login openai-codex\` for the GPT reviewer"
 else
   echo "NOTE: pi not found (optional back-up runner: npm install -g @earendil-works/pi-coding-agent, then \`pi\` → /login <provider>)"
 fi
