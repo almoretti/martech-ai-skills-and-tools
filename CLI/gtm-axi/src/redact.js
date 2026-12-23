@@ -42,7 +42,7 @@ const SECRET_VALUES = [
 
 // Query parameters that hold a secret under a name too plain to be one elsewhere, and any secret name before an encoded "=".
 const PLAIN_QUERY = /(?<=(?:[?&#;]|%(?:25)*(?:3F|26|23))(?:key|sig|signature)=)(?:\{\{[^{}]+\}\}|[^\s&#"'`<>\\])+/gi;
-const ENCODED_QUERY = /(?<![\w.~-])((?:%(?:25)*(?:3F|26|23|20))?)([\w.~-]{1,64})%((?:25)*)3D((?:\{\{[^{}]+\}\}|(?!%\3(?:26|23))[^\s&#"'`<>\\])+)/gi;
+const ENCODED_QUERY = /(%(?:25)*(?:3F|26|23|20)|(?<![\w.~-]))([\w.~-]{1,64})%((?:25)*)3D((?:\{\{[^{}]+\}\}|(?!%\3(?:26|23))[^\s&#"'`<>\\])+)/gi;
 const mask = (v) => (harmless(v) ? v : REDACTED);
 const hideQueries = (text) =>
   text

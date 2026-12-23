@@ -395,6 +395,9 @@ test("redaction: secrets in URLs", () => {
     ["https://example.com/a?signature=abc#top", `https://example.com/a?signature=${REDACTED}#top`],
     ["https://example.com/?to=https%3A%2F%2Fx.example%2F%3Fa%3D1%26access_token%3Dabc%26b%3D2", `https://example.com/?to=https%3A%2F%2Fx.example%2F%3Fa%3D1%26access_token%3D${REDACTED}%26b%3D2`],
     ["access_token%3Dabc", `access_token%3D${REDACTED}`],
+    ["https%3A%2F%2Fx.com%3Fkey%3Dabc12%26b%3D1", `https%3A%2F%2Fx.com%3Fkey%3D${REDACTED}%26b%3D1`],
+    ["https%253A%252F%252Fx.com%253Fkey%253Dabc12", `https%253A%252F%252Fx.com%253Fkey%253D${REDACTED}`],
+    ["x.com%2F%3Fa%3D1%26sig%3Dabc12", `x.com%2F%3Fa%3D1%26sig%3D${REDACTED}`],
     ["https://abc@example.com/x", `https://${REDACTED}@example.com/x`],
     ["https://abc:@example.com/x", `https://${REDACTED}:@example.com/x`],
     ["https://user:p@abc@example.com/x", `https://user:${REDACTED}@example.com/x`],
@@ -404,7 +407,7 @@ test("redaction: secrets in URLs", () => {
     assert.equal(text(before), after);
     assert.equal(text(after), after);
   }
-  for (const s of ["https://example.com/?key={{API key}}&a=1", "mailto:someone@example.com", "https://example.com/@someone", "https://example.com:8080/a?monkey=1", "https://hooks.slack.com/services/{{Slack path}}", "a%3D1%26b%3D2"]) assert.equal(text(s), s);
+  for (const s of ["https://example.com/?key={{API key}}&a=1", "mailto:someone@example.com", "https://example.com/@someone", "https://example.com:8080/a?monkey=1", "https://hooks.slack.com/services/{{Slack path}}", "a%3D1%26b%3D2", "x.com%3Fmonkey%3D12"]) assert.equal(text(s), s);
 });
 
 test("redaction: a secret that holds another one is replaced whole", () => {
