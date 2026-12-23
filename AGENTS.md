@@ -12,7 +12,9 @@ How this repo is organized and how to add/change a tool so everything stays cons
 ## The repo is a Claude Code plugin marketplace
 It ships two plugins: `martech-ai-skills`, which includes **only the skills under `skills/`**, and `nah`, from `plugins/nah/`.
 CLI skills (under `CLI/<name>/skills/`) are **not** bundled — they ship with, and are installed alongside,
-their CLI, because they need the CLI binary + credentials to do anything. Install the plugins:
+their CLI, because they need the CLI binary + credentials to do anything. **The exception:** a skill that spans
+several CLIs belongs to no single one, so it may be bundled under `skills/` when its `SKILL.md` declares those CLIs as
+requirements near the top, with install steps (`paid-organic-overlap`). Install the plugins:
 ```
 /plugin marketplace add almoretti/martech-ai-skills-and-tools
 /plugin install martech-ai-skills@martech-ai
@@ -22,6 +24,7 @@ their CLI, because they need the CLI binary + credentials to do anything. Instal
 ## Adding / renaming / removing a skill
 1. **Marketplace skill** → put it under `skills/<name>/` with a `SKILL.md` (`name` + `description` frontmatter).
    **CLI skill** → put it under `CLI/<name>/skills/<name>/`; it travels with the CLI and is *not* added to the marketplace.
+   **Skill spanning several CLIs** → `skills/<name>/`, with those CLIs declared as requirements (see above).
 2. Regenerate the manifests: `npm run build:marketplace` (or `node scripts/build-marketplace.mjs`).
    This scans `skills/` and `plugins/` (**not `CLI/`**) and rewrites `.claude-plugin/plugin.json` + `marketplace.json` — never hand-edit them.
 3. Add a row to `README.md`.
@@ -44,6 +47,7 @@ A standalone plugin has its own version: bump it in `plugins/<name>/.claude-plug
 setup Matt Pocock's `mattpocock/skills` uses. Not wired up yet; the manual bump above is enough for now.)
 
 ## Validate
+`npm test` runs the tests of the bundled skills' scripts, kept in `test/` so they stay out of the skill folders.
 If you have the Claude CLI: `claude plugin validate . --strict` after touching a manifest or skill.
 
 ## Keep it generic

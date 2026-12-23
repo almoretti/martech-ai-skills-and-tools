@@ -27,7 +27,8 @@ standalone skills under [`skills/`](skills), and `nah`, a ticket-driven build lo
 > **CLI skills are not in either plugin.** Each CLI under [`CLI/`](CLI) ships its own skill
 > (`CLI/<name>/skills/`) that installs *with the CLI* — those skills need the CLI binary and
 > credentials to work, so they're intentionally not bundled into the marketplace. Install a CLI
-> (and its skill) per its own README under `CLI/`.
+> (and its skill) per its own README under `CLI/`. The exception is a skill that spans several CLIs:
+> `paid-organic-overlap` is in `martech-ai-skills`, and needs `google-ads-axi` and `gsc-axi` installed and signed in.
 
 **Or via the `skills` CLI** ([skills.sh](https://skills.sh)) — cross-agent (Claude Code, **Codex**,
 Cursor, GitHub Copilot, Gemini, OpenCode + 60 more), no registration. It reads this repo's
@@ -54,6 +55,7 @@ present, the plugins under `plugins/` and the `version` in `package.json`. After
 | Skill | What it does |
 |---|---|
 | [`martech-teardown`](skills/martech-teardown) | Reverse-engineer any company's martech stack from public signals and produce a structured, evidence-tagged teardown report — CMS, analytics, CDP, CRM, ads/pixels + a per-platform CAPI matrix, consent, email, enrichment, affiliate, payments — plus how their tracking, identity and ad-measurement work. Static scan + discovery-first browser audit + multi-surface sweep + public enrichment. |
+| [`paid-organic-overlap`](skills/paid-organic-overlap) | Join Google Ads search terms with Search Console queries over the same dates to find searches you buy and already rank for, grouped by organic position with cost, conversions and clicks, as candidates to test. **Requires** [`google-ads-axi`](CLI/google-ads-axi) and [`gsc-axi`](CLI/gsc-axi) from this repository, both signed in. |
 
 ### `plugins/` — standalone Claude Code plugins
 | Plugin | What it does |

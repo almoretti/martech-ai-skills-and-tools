@@ -22,7 +22,8 @@
         "skills"
       ],
       "skills": [
-        "./skills/martech-teardown"
+        "./skills/martech-teardown",
+        "./skills/paid-organic-overlap"
       ]
     },
     {

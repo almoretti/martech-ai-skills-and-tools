@@ -28,6 +28,15 @@ and ad-measurement work.
   "no tracking"; tag every claim Confirmed / Inferred / Assumed with its evidence.
 - **Entry point:** `skills/martech-teardown/SKILL.md`.
 
+### `paid-organic-overlap`
+Join Google Ads search terms with Search Console queries to find searches a site buys and already ranks for.
+- **Requires:** `google-ads-axi` and `gsc-axi` from this repository, both signed in (the npm package named `gsc-axi`
+  is an unrelated project).
+- **How it works:** `scripts/overlap.mjs` (no dependencies) checks both CLIs, reads the same dates from each through
+  `--json`, joins on the normalised query and prints four groups by organic position.
+- **Principle:** overlap is a candidate for a test, not proof that ads can go.
+- **Entry point:** `skills/paid-organic-overlap/SKILL.md`; tests in `test/` (`npm test`).
+
 ---
 
 ## plugins/
@@ -83,6 +92,8 @@ Upstream licenses are retained in each tool's `LICENSE`/`NOTICE`.
 - Each subfolder is its own self-contained tool — read its `SKILL.md` / `README.md` before changing it.
 - Keep everything **generic**: no employer accounts, IDs, tokens, or branding. Credentials stay at runtime.
 - When adding a tool that derives from OSS, add its attribution to the tool's `NOTICE` **and** the list above.
+- A skill for one CLI ships with it under `CLI/<name>/skills/` and is not in the marketplace. The exception: a skill
+  spanning several CLIs goes in `skills/` and is bundled, when its `SKILL.md` declares them as requirements.
 - New skills go in `skills/<name>/`; new CLIs go in `CLI/<name>/`; standalone plugins go in `plugins/<name>/`.
 - The repo is a **Claude Code plugin marketplace**: `.claude-plugin/` is *generated* from the
   skills under `skills/` and the plugins under `plugins/`. After adding/renaming/removing either, run
