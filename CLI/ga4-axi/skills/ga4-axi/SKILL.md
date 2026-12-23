@@ -40,8 +40,9 @@ Not installed: from this repository `cd CLI/ga4-axi && npm install && npm link`.
 - The default range is the 28 days ending yesterday, in the property's time zone. Google can still revise the last
   day or two.
 - "Key events" are what GA4 used to call conversions.
-- In `compare`, `null` means there was no data in one period, so the rate or average is unknown. `--by` takes no
-  `date`-like dimension (their values never recur): use `nthDay` or `dayOfWeekName`.
+- In `compare`, `null` means there was no data in one period, so the rate or average is unknown; or,
+  with a warning that a period was cut off, that the value was not among the rows read, so its figure is unknown, not 0.
+  `--by` takes no `date`-like dimension (their values never recur): use `nthDay` or `dayOfWeekName`.
 
 ## Filters
 

@@ -155,6 +155,19 @@ test(".env in the working directory fills unset GMC_* variables; set ones win, e
   assert.equal(await path({ GMC_SUBACCOUNT_ID: "42" }), "/accounts/v1/accounts/42");
 });
 
+test("the names taken from .env go to stderr, never the values; nothing is said when none is taken", async (t) => {
+  let err = "";
+  t.mock.method(process.stderr, "write", (s) => ((err += s), true));
+  const dotenv = "GMC_ACCOUNT_ID=456\nGMC_SUBACCOUNT_ID=789\nGMC_OAUTH_TOKEN=secret-path.json\nHTTPS_PROXY=http://proxy\n";
+  await run(["accounts", "get"], { dotenv }); // GMC_ACCOUNT_ID is already set
+  const taken = err;
+  err = "";
+  await run(["accounts", "get"], { dotenv: "GMC_ACCOUNT_ID=456\nHTTPS_PROXY=http://proxy\n" });
+  t.mock.restoreAll();
+  assert.equal(taken, "(from .env: GMC_SUBACCOUNT_ID, GMC_OAUTH_TOKEN)\n");
+  assert.equal(err, "");
+});
+
 test(".env sets nothing but the account and key-file variables", async () => {
   const names = ["GMC_CONFIG_DIR", "GMC_BASE_URL", "HTTPS_PROXY", "GOOGLE_APPLICATION_CREDENTIALS", "NODE_OPTIONS"];
   const before = { ...process.env };

@@ -176,6 +176,27 @@ test("compare totals: a period without data has 0 of a count and an unknown rate
   assert.match(r.out, /sessions,50,0,50\n\s+engagementRate,0.5,null,null/);
 });
 
+test("compare: a value missing from a cut-off period is unknown, not 0, and ranks after every known change", async () => {
+  const PAGE = 250000;
+  // the period before has one row more than is read; this period is read whole
+  const cut = { rows: Array.from({ length: PAGE }, (_, i) => row([i ? `old${i}` : "both"], [9, 1])), rowCount: PAGE + 1 };
+  const compare = (now, then, ...flags) =>
+    run(["compare", "1", "--days", "7", "--metrics", "sessions,keyEvents", ...flags], {
+      route: (url, b) => (isTotals(b) ? rows(row([], [1, 1])) : b.dateRanges[0].startDate === "7daysAgo" ? now : then),
+    });
+  const whole = rows(row(["new"], [5000, 7]), row(["both"], [10, 1]));
+
+  const before = await compare(whole, cut, "--limit", "300000");
+  assert.match(before.out, /\n\s+old1,0,-9,0,-1\n/); // this period was read whole, so 0 is right
+  assert.match(before.out, /\n\s+both,10,1,1,0\n\s+new,5000,null,7,null\s*$/);
+  assert.match(before.out, /the previous period was cut off at 250000 of 250001 .*null means/);
+
+  const current = await compare(cut, whole, "--limit", "2");
+  assert.match(current.out, /\n\s+old1,9,9,1,1\n/); // the period before was read whole
+  assert.doesNotMatch(current.out, /new,/);
+  assert.match(current.out, /the current period was cut off at 250000 of 250001/);
+});
+
 test("compare refuses calendar dimensions before any request, and takes the ones that recur", async () => {
   for (const by of ["date", "dateHour", "dateHourMinute", "yearWeek", "isoYearIsoWeek", "yearMonth", "year", "isoYear"]) {
     const r = await run(["compare", "1", "--by", by]);

@@ -55,10 +55,15 @@ function withDotenv(env, cwd) {
     return env;
   }
   const out = { ...env };
+  const taken = [];
   for (const line of text.split(/\r?\n/)) {
     const [name, value] = line.split(/=(.*)/s, 2).map((s) => s.trim());
-    if (DOTENV_NAMES.includes(name) && value !== undefined && !(name in out)) out[name] = value.replace(/^['"]+|['"]+$/g, "");
+    if (DOTENV_NAMES.includes(name) && value !== undefined && !(name in out)) {
+      out[name] = value.replace(/^['"]+|['"]+$/g, "");
+      taken.push(name);
+    }
   }
+  if (taken.length) process.stderr.write(`(from .env: ${taken.join(", ")})\n`); // names only: a value may be private
   return out;
 }
 

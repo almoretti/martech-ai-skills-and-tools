@@ -416,22 +416,27 @@ async function compare(ctx, args) {
     runTotals(ctx, property, "runReport", cur),
     runTotals(ctx, property, "runReport", prev),
   ]);
-  const [now, then] = [a, b].map((r) => new Map(r.rows.map((row) => [row[by], row])));
+  const [now, then] = [a, b].map((r) => ({ found: new Map(r.rows.map((row) => [row[by], row])), cut: r.rowCount > r.rows.length }));
+  // Missing from a period read whole means no data; missing from a cut-off one is unknown.
+  const value = (p, key, m) => (p.found.has(key) ? p.found.get(key)[m] : p.cut ? null : noData(m));
   const change = (x, y) => (typeof x === "number" && typeof y === "number" ? number(x - y) : null);
-  const rows = [...new Set([...now.keys(), ...then.keys()])].map((key) => {
+  const rows = [...new Set([...now.found.keys(), ...then.found.keys()])].map((key) => {
     const row = { [by]: key };
     for (const m of metrics) {
-      const [x, y] = [now, then].map((p) => (p.has(key) ? p.get(key)[m] : noData(m)));
+      const [x, y] = [now, then].map((p) => value(p, key, m));
       row[m] = x;
       row[`${m}_change`] = change(x, y);
     }
     return row;
   });
-  rows.sort((p, q) => Math.abs(q[`${metrics[0]}_change`] ?? 0) - Math.abs(p[`${metrics[0]}_change`] ?? 0));
+  const size = (row) => (row[`${metrics[0]}_change`] === null ? -1 : Math.abs(row[`${metrics[0]}_change`])); // unknown changes go last
+  rows.sort((p, q) => size(q) - size(p));
   const responses = [a, b, ta, tb].flatMap((r) => r.responses);
   const meta = responses.find((r) => r.metadata)?.metadata ?? {};
   const warnings = warningsFrom(responses);
-  if (Math.max(a.rowCount, b.rowCount) > PAGE) warnings.push(`only the ${PAGE} largest ${by} values of each period were compared; narrow with --filter`);
+  for (const [name, r, p] of [["current", a, now], ["previous", b, then]]) {
+    if (p.cut) warnings.push(`the ${name} period was cut off at ${r.rows.length} of ${r.rowCount} ${by} values, most ${metrics[0]} first: null means a value was not among the rows read, so its figure and change are unknown, not 0; narrow with --filter`);
+  }
   return {
     property,
     current: showRange(current, meta.timeZone),

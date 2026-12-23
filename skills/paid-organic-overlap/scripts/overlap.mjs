@@ -147,6 +147,7 @@ function options(argv) {
 // ---- join ----------------------------------------------------------------------------------------------------------
 
 const round = (n, digits = 2) => Number(n.toFixed(digits));
+const isTop = (position) => round(position, 9) <= TOP_POSITION; // 9 digits: only floating-point error is rounded away
 const normalise = (q) => String(q).normalize("NFKC").toLowerCase().replace(/[‘’]/g, "'").replace(/\s+/g, " ").trim();
 
 // One entry per normalised query with the listed columns summed; `weigh` adds a column multiplied by impressions.
@@ -169,6 +170,7 @@ const GROUPS = {
   organic_not_seen_in_paid: "Seen in Search Console, and not seen in the search terms read. Candidates for a test of new keywords; ads may already show through Performance Max.",
 };
 
+// Values stay unrounded here, so that sums and groups are exact; present() rounds what is printed.
 function groupQueries(ads, gsc, brand) {
   const paid = sumBy(ads.rows, "search_term", ["cost", "conversions", "clicks", "impressions"]);
   const organic = sumBy(gsc.rows, "query", ["clicks", "impressions"], "position");
@@ -176,13 +178,13 @@ function groupQueries(ads, gsc, brand) {
   for (const query of new Set([...paid.keys(), ...organic.keys()])) {
     const p = paid.get(query);
     const o = organic.get(query);
-    const position = o ? round(o.weighted / o.impressions, 1) : null;
-    const group = !p ? "organic_not_seen_in_paid" : !o ? "paid_not_seen_in_search_console" : position <= TOP_POSITION ? "paid_with_organic_top_3" : "paid_with_weaker_organic";
+    const position = o ? o.weighted / o.impressions : null;
+    const group = !p ? "organic_not_seen_in_paid" : !o ? "paid_not_seen_in_search_console" : isTop(position) ? "paid_with_organic_top_3" : "paid_with_weaker_organic";
     groups[group].push({
       query,
       ...(brand && { brand: brand.test(query) }),
-      cost: p ? round(p.cost) : null,
-      conversions: p ? round(p.conversions) : null,
+      cost: p?.cost ?? null,
+      conversions: p?.conversions ?? null,
       paid_clicks: p?.clicks ?? null,
       organic_clicks: o?.clicks ?? null,
       organic_impressions: o?.impressions ?? null,
@@ -191,6 +193,13 @@ function groupQueries(ads, gsc, brand) {
   }
   return groups;
 }
+
+const printed = (row) => ({
+  ...row,
+  cost: row.cost === null ? null : round(row.cost),
+  conversions: row.conversions === null ? null : round(row.conversions),
+  organic_position: row.organic_position === null ? null : round(row.organic_position, 1),
+});
 
 function present([name, rows], { top, brand }) {
   const paid = name !== "organic_not_seen_in_paid";
@@ -209,7 +218,7 @@ function present([name, rows], { top, brand }) {
     ...sums(rows),
     ...(brand && { brand: sums(rows.filter((r) => r.brand)), non_brand: sums(rows.filter((r) => !r.brand)) }),
     rows_shown: Math.min(top, rows.length),
-    rows: rows.slice(0, top),
+    rows: rows.slice(0, top).map(printed),
   }];
 }
 

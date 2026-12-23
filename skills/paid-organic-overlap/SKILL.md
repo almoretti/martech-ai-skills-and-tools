@@ -61,6 +61,7 @@ data is about 3 days behind. It prints one JSON document:
 - `groups`: each has its `meaning` (what the group is and what to suggest for it), its sums over all its queries, with
   `--brand` the same sums as `brand` and `non_brand`, and `rows` with the first 25 (`--top` for more), highest cost first.
   A `null` means that side did not show the query. Terms whose ads showed without a click are included, at no cost.
+  Figures are rounded only for printing: sums can differ from the rows added up, and a position just past 3 prints as 3.
 - `limits`: what the data cannot show.
 
 Search terms are summed over ad groups and match types. Queries are joined after ignoring case, extra spaces and curly

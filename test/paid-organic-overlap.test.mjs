@@ -90,6 +90,24 @@ test("position 3 is top 3 and position 3.1 is weaker", () => {
   assert.deepEqual(doc.groups.paid_with_weaker_organic.rows.map((r) => r.query), ["past"]);
 });
 
+test("the group follows the unrounded position: 3.04 is weaker, though it prints as 3; float error does not count", () => {
+  const { groups } = run(both(
+    adsDoc([ad("past", 1, 0, 1), ad("exact", 1, 0, 1)]),
+    // past: (3 * 60 + 3.1 * 40) / 100 = 3.04; exact: 3, but floating point makes it 3.0000000000000004
+    gscDoc([seo("past", 1, 60, 3), seo("Past", 1, 40, 3.1), seo("exact", 1, 1, 2.4), seo("Exact", 1, 3, 3.2)]),
+  )).doc;
+  assert.deepEqual(groups.paid_with_weaker_organic.rows.map((r) => [r.query, r.organic_position]), [["past", 3]]);
+  assert.deepEqual(groups.paid_with_organic_top_3.rows.map((r) => [r.query, r.organic_position]), [["exact", 3]]);
+});
+
+test("sums add unrounded values: 100 queries of 0.004 conversions and cost make 0.4", () => {
+  const ads = Array.from({ length: 100 }, (_, i) => ad(`${i % 2 ? "acme" : "red"} ${i}`, 0.004, 0.004, 1));
+  const group = run(both(adsDoc(ads), gscDoc([])), ["--brand", "acme"]).doc.groups.paid_not_seen_in_search_console;
+  assert.deepEqual([group.cost, group.conversions], [0.4, 0.4]);
+  for (const part of [group.brand, group.non_brand]) assert.deepEqual([part.cost, part.conversions], [0.2, 0.2]);
+  assert.deepEqual([group.rows[0].cost, group.rows[0].conversions], [0, 0]);
+});
+
 test("--brand adds brand and non-brand sums over the whole group, past --top; without it there are none", () => {
   const data = both(
     adsDoc([ad("acme shoes", 10, 1, 5), ad("acme boots", 4, 0.5, 2), ad("red shoes", 7, 2, 3)]),

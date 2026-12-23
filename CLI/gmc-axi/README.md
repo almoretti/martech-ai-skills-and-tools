@@ -44,6 +44,7 @@ The merchant ID comes from `--merchant-id`, `GMC_SUBACCOUNT_ID`, `GMC_ACCOUNT_ID
 
 A `.env` file in the working directory may set `GMC_ACCOUNT_ID`, `GMC_SUBACCOUNT_ID`, `GMC_SERVICE_ACCOUNT_KEY` and
 `GMC_OAUTH_TOKEN`; every other line is ignored, and a variable that is already set wins over the same name in the file.
+The names taken from the file are printed to stderr, never their values.
 A leading `~` in the two key paths is your home directory.
 
 ## Use
