@@ -64,7 +64,7 @@ present, the plugins under `plugins/` and the `version` in `package.json`. After
 
 ### `CLI/` — command-line tools
 Clients that pull platform data as [TOON](https://toonformat.dev), built for AI agents; each ships a bundled skill.
-`google-ads-axi` and `gsec-axi` also print JSON with `--json`. All are read-only except `gmc-axi`, whose writes need `--yes`.
+`google-ads-axi`, `gsec-axi` and `gtm-axi` also print JSON with `--json`. All are read-only except `gmc-axi`, whose writes need `--yes`.
 All authenticate at runtime and carry no secrets. They are **standard CLIs** — no proxy/gateway layer.
 
 Coming from `google-ads-cli`, `microsoft-ads-cli` or `gmc-cli`? They were removed:
@@ -77,6 +77,7 @@ Coming from `google-ads-cli`, `microsoft-ads-cli` or `gmc-cli`? They were remove
 | [`gmc-axi`](CLI/gmc-axi) | Google Merchant API v1 (130 methods from the discovery docs; writes need `--yes`) | Node ESM, [AXI](https://axi.md) (TOON output) | Google OAuth (login, service account or ADC) |
 | [`gsec-axi`](CLI/gsec-axi) | Google Search Console (performance, compare, striking distance, low CTR, cannibalization, URL Inspection, sitemaps) | Node ESM, [AXI](https://axi.md) (TOON output) | Google OAuth (login, service account or ADC) |
 | [`ga4-axi`](CLI/ga4-axi) | Google Analytics 4, read-only (ready-made and custom reports, compare, realtime, field search, property settings) | Node ESM, [AXI](https://axi.md) (TOON output) | Google OAuth (login, service account or ADC) |
+| [`gtm-axi`](CLI/gtm-axi) | Google Tag Manager API v2, read-only (tags, triggers, variables and versions of a container, or an export file with no sign-in; secrets hidden) | Node ESM, [AXI](https://axi.md) (TOON output) | Google OAuth (login, service account or ADC) |
 | [`ahrefs-axi`](CLI/ahrefs-axi) | Ahrefs API v3 (143 read endpoints, from the OpenAPI spec) | Node ESM, [AXI](https://axi.md) (TOON output) | `AHREFS_API_KEY` env |
 
 Install dependencies fresh per each tool's own `README.md` (`npm i` / `pnpm i` / Python env) — build
@@ -90,7 +91,7 @@ Some of these tools are derivative works of, or were inspired by, open-source pr
 - **`microsoft-ads-axi`** — AXI rebuild of this repository's former `microsoft-ads-cli`, itself a rebuild of [microsoft-ads-cli](https://github.com/Bin-Huang/microsoft-ads-cli) by Benn Huang (Apache-2.0); built on [axi-sdk-js](https://github.com/kunchenguid/axi) (MIT).
 - **`gmc-axi`** — AXI rebuild of `gmc-cli`, whose endpoint conventions were mapped out by studying [kiwoongeom/gmc-mcp](https://github.com/kiwoongeom/gmc-mcp) (MIT; no code copied); built on [axi-sdk-js](https://github.com/kunchenguid/axi) (MIT).
 - **`ahrefs-axi`** — inspired by [gxbvc/ahrefs-cli](https://github.com/gxbvc/ahrefs-cli) (command set and names, kept as aliases; no code copied, it has no licence); built on [axi-sdk-js](https://github.com/kunchenguid/axi) (MIT).
-- **`ga4-axi`** — built on [axi-sdk-js](https://github.com/kunchenguid/axi) (MIT).
+- **`ga4-axi`**, **`gtm-axi`** — built on [axi-sdk-js](https://github.com/kunchenguid/axi) (MIT).
 
 Upstream licenses are retained in each tool's `LICENSE`/`NOTICE`.
 

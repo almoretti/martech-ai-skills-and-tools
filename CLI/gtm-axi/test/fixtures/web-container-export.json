@@ -1,0 +1,924 @@
+{
+  "exportFormatVersion": 2,
+  "exportTime": "2026-12-01 09:30:00",
+  "containerVersion": {
+    "path": "accounts/6000000001/containers/70000001/versions/7",
+    "accountId": "6000000001",
+    "containerId": "70000001",
+    "containerVersionId": "7",
+    "name": "Purchase tracking and survey",
+    "container": {
+      "path": "accounts/6000000001/containers/70000001",
+      "accountId": "6000000001",
+      "containerId": "70000001",
+      "name": "www.example.com",
+      "publicId": "GTM-TEST001",
+      "usageContext": [
+        "WEB"
+      ],
+      "domainName": [
+        "www.example.com"
+      ],
+      "fingerprint": "1767000000000",
+      "tagManagerUrl": "https://tagmanager.google.com/#/container/accounts/6000000001/containers/70000001/workspaces?apiLink=container",
+      "tagIds": [
+        "GTM-TEST001"
+      ]
+    },
+    "tag": [
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "tagId": "10",
+        "name": "Consent Mode - default",
+        "type": "cvt_70000001_60",
+        "parameter": [
+          {
+            "type": "TEMPLATE",
+            "key": "ad_storage",
+            "value": "denied"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "analytics_storage",
+            "value": "denied"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "wait_for_update",
+            "value": "500"
+          }
+        ],
+        "firingTriggerId": [
+          "2147479572"
+        ],
+        "tagFiringOption": "ONCE_PER_LOAD",
+        "monitoringMetadata": {
+          "type": "MAP"
+        },
+        "consentSettings": {
+          "consentStatus": "NOT_NEEDED"
+        },
+        "fingerprint": "1767000001000"
+      },
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "tagId": "11",
+        "name": "Google tag - GA4",
+        "type": "googtag",
+        "parameter": [
+          {
+            "type": "TEMPLATE",
+            "key": "tagId",
+            "value": "{{GA4 Measurement ID}}"
+          },
+          {
+            "type": "LIST",
+            "key": "configSettingsTable",
+            "list": [
+              {
+                "type": "MAP",
+                "map": [
+                  {
+                    "type": "TEMPLATE",
+                    "key": "parameter",
+                    "value": "send_page_view"
+                  },
+                  {
+                    "type": "TEMPLATE",
+                    "key": "parameterValue",
+                    "value": "true"
+                  }
+                ]
+              },
+              {
+                "type": "MAP",
+                "map": [
+                  {
+                    "type": "TEMPLATE",
+                    "key": "parameter",
+                    "value": "server_container_url"
+                  },
+                  {
+                    "type": "TEMPLATE",
+                    "key": "parameterValue",
+                    "value": "https://metrics.example.com"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "firingTriggerId": [
+          "2147479573"
+        ],
+        "tagFiringOption": "ONCE_PER_EVENT",
+        "monitoringMetadata": {
+          "type": "MAP"
+        },
+        "consentSettings": {
+          "consentStatus": "NOT_SET"
+        },
+        "priority": {
+          "type": "INTEGER",
+          "value": "100"
+        },
+        "fingerprint": "1767000002000"
+      },
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "tagId": "12",
+        "name": "GA4 - purchase",
+        "type": "gaawe",
+        "parameter": [
+          {
+            "type": "BOOLEAN",
+            "key": "sendEcommerceData",
+            "value": "true"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "getEcommerceDataFrom",
+            "value": "dataLayer"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "eventName",
+            "value": "purchase"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "measurementIdOverride",
+            "value": "{{GA4 Measurement ID}}"
+          },
+          {
+            "type": "LIST",
+            "key": "eventSettingsTable",
+            "list": [
+              {
+                "type": "MAP",
+                "map": [
+                  {
+                    "type": "TEMPLATE",
+                    "key": "parameter",
+                    "value": "value"
+                  },
+                  {
+                    "type": "TEMPLATE",
+                    "key": "parameterValue",
+                    "value": "{{DLV - ecommerce.value}}"
+                  }
+                ]
+              },
+              {
+                "type": "MAP",
+                "map": [
+                  {
+                    "type": "TEMPLATE",
+                    "key": "parameter",
+                    "value": "transaction_id"
+                  },
+                  {
+                    "type": "TEMPLATE",
+                    "key": "parameterValue",
+                    "value": "{{JS - order id}}"
+                  }
+                ]
+              },
+              {
+                "type": "MAP",
+                "map": [
+                  {
+                    "type": "TEMPLATE",
+                    "key": "parameter",
+                    "value": "page_type"
+                  },
+                  {
+                    "type": "TEMPLATE",
+                    "key": "parameterValue",
+                    "value": "{{Page Path}}"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "firingTriggerId": [
+          "20"
+        ],
+        "tagFiringOption": "ONCE_PER_EVENT",
+        "monitoringMetadata": {
+          "type": "MAP"
+        },
+        "consentSettings": {
+          "consentStatus": "NOT_SET"
+        },
+        "blockingTriggerId": [
+          "24"
+        ],
+        "setupTag": [
+          {
+            "tagName": "HTML - prepare order data",
+            "stopOnSetupFailure": true
+          }
+        ],
+        "notes": "Checked by the analytics team, see the tracking plan.",
+        "fingerprint": "1767000003000"
+      },
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "tagId": "13",
+        "name": "Google Ads - purchase conversion",
+        "type": "awct",
+        "parameter": [
+          {
+            "type": "BOOLEAN",
+            "key": "enableConversionLinker",
+            "value": "true"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "conversionId",
+            "value": "1234567890"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "conversionLabel",
+            "value": "AbCdEfGhIjK"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "conversionValue",
+            "value": "{{DLV - ecommerce.value}}"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "currencyCode",
+            "value": "EUR"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "orderId",
+            "value": "{{JS - order id}}"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "conversionCookiePrefix",
+            "value": "_gcl"
+          }
+        ],
+        "firingTriggerId": [
+          "20"
+        ],
+        "tagFiringOption": "ONCE_PER_EVENT",
+        "monitoringMetadata": {
+          "type": "MAP"
+        },
+        "consentSettings": {
+          "consentStatus": "NEEDED",
+          "consentType": {
+            "type": "LIST",
+            "list": [
+              {
+                "type": "TEMPLATE",
+                "value": "ad_storage"
+              },
+              {
+                "type": "TEMPLATE",
+                "value": "ad_user_data"
+              }
+            ]
+          }
+        },
+        "blockingTriggerId": [
+          "24"
+        ],
+        "fingerprint": "1767000004000"
+      },
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "tagId": "14",
+        "name": "Conversion Linker",
+        "type": "gclidw",
+        "parameter": [
+          {
+            "type": "BOOLEAN",
+            "key": "enableCrossDomain",
+            "value": "false"
+          },
+          {
+            "type": "BOOLEAN",
+            "key": "enableUrlPassthrough",
+            "value": "false"
+          }
+        ],
+        "firingTriggerId": [
+          "2147479553"
+        ],
+        "tagFiringOption": "ONCE_PER_EVENT",
+        "monitoringMetadata": {
+          "type": "MAP"
+        },
+        "consentSettings": {
+          "consentStatus": "NOT_SET"
+        },
+        "fingerprint": "1767000005000"
+      },
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "tagId": "15",
+        "name": "HTML - feedback survey",
+        "type": "html",
+        "parameter": [
+          {
+            "type": "TEMPLATE",
+            "key": "html",
+            "value": "<script>\n  (function () {\n    var s = document.createElement('script');\n    s.src = 'https://survey.example.net/widget.js';\n    s.setAttribute('data-page', '{{Page Path}}');\n    document.head.appendChild(s);\n  })();\n</script>"
+          },
+          {
+            "type": "BOOLEAN",
+            "key": "supportDocumentWrite",
+            "value": "false"
+          }
+        ],
+        "firingTriggerId": [
+          "23"
+        ],
+        "tagFiringOption": "ONCE_PER_LOAD",
+        "monitoringMetadata": {
+          "type": "MAP"
+        },
+        "consentSettings": {
+          "consentStatus": "NEEDED",
+          "consentType": {
+            "type": "LIST",
+            "list": [
+              {
+                "type": "TEMPLATE",
+                "value": "functionality_storage"
+              }
+            ]
+          }
+        },
+        "fingerprint": "1767000006000"
+      },
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "tagId": "16",
+        "name": "HTML - prepare order data",
+        "type": "html",
+        "parameter": [
+          {
+            "type": "TEMPLATE",
+            "key": "html",
+            "value": "<script>\n  window.orderData = window.orderData || {};\n  window.orderData.id = '{{JS - order id}}';\n</script>"
+          },
+          {
+            "type": "BOOLEAN",
+            "key": "supportDocumentWrite",
+            "value": "false"
+          }
+        ],
+        "tagFiringOption": "ONCE_PER_EVENT",
+        "monitoringMetadata": {
+          "type": "MAP"
+        },
+        "consentSettings": {
+          "consentStatus": "NOT_SET"
+        },
+        "fingerprint": "1767000007000"
+      },
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "tagId": "17",
+        "name": "Measurement Protocol relay",
+        "type": "cvt_70000001_61",
+        "parameter": [
+          {
+            "type": "TEMPLATE",
+            "key": "endpoint",
+            "value": "https://relay.example.com/collect"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "measurement_id",
+            "value": "{{GA4 Measurement ID}}"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "api_secret",
+            "value": "FAKE-0nly-f0r-tests"
+          },
+          {
+            "type": "LIST",
+            "key": "headers",
+            "list": [
+              {
+                "type": "MAP",
+                "map": [
+                  {
+                    "type": "TEMPLATE",
+                    "key": "name",
+                    "value": "X-Relay-Key-Id"
+                  },
+                  {
+                    "type": "TEMPLATE",
+                    "key": "value",
+                    "value": "relay-one"
+                  }
+                ]
+              },
+              {
+                "type": "MAP",
+                "map": [
+                  {
+                    "type": "TEMPLATE",
+                    "key": "name",
+                    "value": "X-Api-Key"
+                  },
+                  {
+                    "type": "TEMPLATE",
+                    "key": "value",
+                    "value": "FAKE-header-9876"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "clientSecret",
+            "value": "{{MP API secret}}"
+          }
+        ],
+        "firingTriggerId": [
+          "20"
+        ],
+        "tagFiringOption": "ONCE_PER_EVENT",
+        "monitoringMetadata": {
+          "type": "MAP"
+        },
+        "consentSettings": {
+          "consentStatus": "NEEDED",
+          "consentType": {
+            "type": "LIST",
+            "list": [
+              {
+                "type": "TEMPLATE",
+                "value": "analytics_storage"
+              }
+            ]
+          }
+        },
+        "fingerprint": "1767000008000"
+      }
+    ],
+    "trigger": [
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "triggerId": "20",
+        "name": "CE - purchase",
+        "type": "CUSTOM_EVENT",
+        "customEventFilter": [
+          {
+            "type": "EQUALS",
+            "parameter": [
+              {
+                "type": "TEMPLATE",
+                "key": "arg0",
+                "value": "{{_event}}"
+              },
+              {
+                "type": "TEMPLATE",
+                "key": "arg1",
+                "value": "purchase"
+              }
+            ]
+          }
+        ],
+        "filter": [
+          {
+            "type": "CONTAINS",
+            "parameter": [
+              {
+                "type": "TEMPLATE",
+                "key": "arg0",
+                "value": "{{Page Path}}"
+              },
+              {
+                "type": "TEMPLATE",
+                "key": "arg1",
+                "value": "/checkout/"
+              }
+            ]
+          }
+        ],
+        "fingerprint": "1767000009000"
+      },
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "triggerId": "21",
+        "name": "Scroll 50 percent",
+        "type": "SCROLL_DEPTH",
+        "parameter": [
+          {
+            "type": "TEMPLATE",
+            "key": "verticalThresholdUnits",
+            "value": "PERCENT"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "verticalThresholdsPercent",
+            "value": "50"
+          },
+          {
+            "type": "BOOLEAN",
+            "key": "verticalThresholdOn",
+            "value": "true"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "triggerStartOption",
+            "value": "WINDOW_LOAD"
+          },
+          {
+            "type": "BOOLEAN",
+            "key": "horizontalThresholdOn",
+            "value": "false"
+          }
+        ],
+        "fingerprint": "1767000010000"
+      },
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "triggerId": "22",
+        "name": "Timer 30 seconds",
+        "type": "TIMER",
+        "autoEventFilter": [
+          {
+            "type": "STARTS_WITH",
+            "parameter": [
+              {
+                "type": "TEMPLATE",
+                "key": "arg0",
+                "value": "{{Page Path}}"
+              },
+              {
+                "type": "TEMPLATE",
+                "key": "arg1",
+                "value": "/account"
+              },
+              {
+                "type": "BOOLEAN",
+                "key": "negate",
+                "value": "true"
+              }
+            ]
+          }
+        ],
+        "eventName": {
+          "type": "TEMPLATE",
+          "value": "gtm.timer"
+        },
+        "interval": {
+          "type": "TEMPLATE",
+          "value": "30000"
+        },
+        "limit": {
+          "type": "TEMPLATE",
+          "value": "1"
+        },
+        "uniqueTriggerId": {
+          "type": "TEMPLATE"
+        },
+        "fingerprint": "1767000011000"
+      },
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "triggerId": "23",
+        "name": "Group - engaged reader",
+        "type": "TRIGGER_GROUP",
+        "parameter": [
+          {
+            "type": "LIST",
+            "key": "triggerIds",
+            "list": [
+              {
+                "type": "TRIGGER_REFERENCE",
+                "value": "21"
+              },
+              {
+                "type": "TRIGGER_REFERENCE",
+                "value": "22"
+              }
+            ]
+          }
+        ],
+        "fingerprint": "1767000012000"
+      },
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "triggerId": "24",
+        "name": "Exception - internal traffic",
+        "type": "CUSTOM_EVENT",
+        "customEventFilter": [
+          {
+            "type": "MATCH_REGEX",
+            "parameter": [
+              {
+                "type": "TEMPLATE",
+                "key": "arg0",
+                "value": "{{_event}}"
+              },
+              {
+                "type": "TEMPLATE",
+                "key": "arg1",
+                "value": ".*"
+              }
+            ]
+          }
+        ],
+        "filter": [
+          {
+            "type": "EQUALS",
+            "parameter": [
+              {
+                "type": "TEMPLATE",
+                "key": "arg0",
+                "value": "{{Cookie - traffic type}}"
+              },
+              {
+                "type": "TEMPLATE",
+                "key": "arg1",
+                "value": "internal"
+              },
+              {
+                "type": "BOOLEAN",
+                "key": "ignore_case",
+                "value": "true"
+              }
+            ]
+          }
+        ],
+        "fingerprint": "1767000013000"
+      }
+    ],
+    "variable": [
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "variableId": "30",
+        "name": "GA4 Measurement ID",
+        "type": "smm",
+        "parameter": [
+          {
+            "type": "BOOLEAN",
+            "key": "setDefaultValue",
+            "value": "true"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "input",
+            "value": "{{Page Hostname}}"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "defaultValue",
+            "value": "G-TEST000002"
+          },
+          {
+            "type": "LIST",
+            "key": "map",
+            "list": [
+              {
+                "type": "MAP",
+                "map": [
+                  {
+                    "type": "TEMPLATE",
+                    "key": "key",
+                    "value": "www.example.com"
+                  },
+                  {
+                    "type": "TEMPLATE",
+                    "key": "value",
+                    "value": "G-TEST000001"
+                  }
+                ]
+              },
+              {
+                "type": "MAP",
+                "map": [
+                  {
+                    "type": "TEMPLATE",
+                    "key": "key",
+                    "value": "staging.example.com"
+                  },
+                  {
+                    "type": "TEMPLATE",
+                    "key": "value",
+                    "value": "G-TEST000002"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "formatValue": {},
+        "fingerprint": "1767000014000"
+      },
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "variableId": "31",
+        "name": "DLV - ecommerce.value",
+        "type": "v",
+        "parameter": [
+          {
+            "type": "INTEGER",
+            "key": "dataLayerVersion",
+            "value": "2"
+          },
+          {
+            "type": "BOOLEAN",
+            "key": "setDefaultValue",
+            "value": "false"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "name",
+            "value": "ecommerce.value"
+          }
+        ],
+        "formatValue": {},
+        "fingerprint": "1767000015000"
+      },
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "variableId": "32",
+        "name": "DLV - ecommerce.transaction_id",
+        "type": "v",
+        "parameter": [
+          {
+            "type": "INTEGER",
+            "key": "dataLayerVersion",
+            "value": "2"
+          },
+          {
+            "type": "BOOLEAN",
+            "key": "setDefaultValue",
+            "value": "false"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "name",
+            "value": "ecommerce.transaction_id"
+          }
+        ],
+        "formatValue": {},
+        "fingerprint": "1767000016000"
+      },
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "variableId": "33",
+        "name": "JS - order id",
+        "type": "jsm",
+        "parameter": [
+          {
+            "type": "TEMPLATE",
+            "key": "javascript",
+            "value": "function () {\n  var id = {{DLV - ecommerce.transaction_id}};\n  return id ? String(id).trim() : undefined;\n}"
+          }
+        ],
+        "formatValue": {},
+        "fingerprint": "1767000017000"
+      },
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "variableId": "34",
+        "name": "Cookie - traffic type",
+        "type": "k",
+        "parameter": [
+          {
+            "type": "BOOLEAN",
+            "key": "decodeCookie",
+            "value": "false"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "name",
+            "value": "traffic_type"
+          }
+        ],
+        "formatValue": {
+          "caseConversionType": "LOWERCASE"
+        },
+        "fingerprint": "1767000018000"
+      },
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "variableId": "35",
+        "name": "MP API secret",
+        "type": "c",
+        "parameter": [
+          {
+            "type": "TEMPLATE",
+            "key": "value",
+            "value": "FAKE-c0nstant-value"
+          }
+        ],
+        "formatValue": {},
+        "fingerprint": "1767000019000"
+      }
+    ],
+    "folder": [
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "folderId": "50",
+        "name": "Checkout",
+        "fingerprint": "1767000000000"
+      }
+    ],
+    "builtInVariable": [
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "type": "PAGE_URL",
+        "name": "Page URL"
+      },
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "type": "PAGE_HOSTNAME",
+        "name": "Page Hostname"
+      },
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "type": "PAGE_PATH",
+        "name": "Page Path"
+      },
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "type": "REFERRER",
+        "name": "Referrer"
+      },
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "type": "EVENT",
+        "name": "Event"
+      },
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "type": "SCROLL_DEPTH_THRESHOLD",
+        "name": "Scroll Depth Threshold"
+      }
+    ],
+    "fingerprint": "1767000099000",
+    "tagManagerUrl": "https://tagmanager.google.com/#/versions/accounts/6000000001/containers/70000001/versions/7?apiLink=version",
+    "customTemplate": [
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "templateId": "60",
+        "name": "Consent Mode defaults",
+        "templateData": "___INFO___\n\n{\n  \"type\": \"TAG\",\n  \"id\": \"cvt_temp_public_id\",\n  \"version\": 1,\n  \"securityGroups\": [],\n  \"displayName\": \"Consent Mode defaults\",\n  \"containerContexts\": [\n    \"WEB\"\n  ]\n}\n\n\n___SANDBOXED_JS_FOR_WEB_TEMPLATE___\n\nconst log = require('logToConsole');\nlog('data =', data);\ndata.gtmOnSuccess();\n",
+        "galleryReference": {
+          "host": "github.com",
+          "owner": "example-owner",
+          "repository": "consent-template",
+          "version": "0123456789abcdef0123456789abcdef01234567",
+          "signature": "fakesignature"
+        },
+        "fingerprint": "1767000020000"
+      },
+      {
+        "accountId": "6000000001",
+        "containerId": "70000001",
+        "templateId": "61",
+        "name": "Server relay",
+        "templateData": "___INFO___\n\n{\n  \"type\": \"TAG\",\n  \"id\": \"cvt_temp_public_id\",\n  \"version\": 1,\n  \"securityGroups\": [],\n  \"displayName\": \"Server relay\",\n  \"containerContexts\": [\n    \"WEB\"\n  ]\n}\n\n\n___SANDBOXED_JS_FOR_WEB_TEMPLATE___\n\nconst log = require('logToConsole');\nlog('data =', data);\ndata.gtmOnSuccess();\n",
+        "fingerprint": "1767000021000"
+      }
+    ]
+  }
+}

@@ -1,0 +1,91 @@
+// Requests to the Tag Manager API v2: pacing, retries, and what each refusal means.
+import { AxiError } from "axi-sdk-js";
+import { BIN } from "./args.js";
+
+const API = "https://tagmanager.googleapis.com/tagmanager/v2";
+const SPACING = 4000; // ms: Google allows 0.25 requests a second per Cloud project, counted over 100 seconds
+const MAX_WAIT = 64; // seconds; a longer Retry-After is not worth holding the caller for
+const QUOTA_WAITS = [8, 16, 32, 64]; // together longer than the 100 seconds the quota is counted over
+const SERVER_WAITS = [1, 2, 4, 8];
+const RATE_REASONS = new Set(["ratelimitexceeded", "userratelimitexceeded", "quotaexceeded", "resourceexhausted"]);
+
+async function pace(ctx) {
+  const now = ctx.now();
+  const at = Math.max(now, ctx.nextRequestAt ?? 0);
+  ctx.nextRequestAt = at + SPACING;
+  if (at > now) await ctx.sleep(at - now);
+}
+
+// Google sends a used-up quota as 403, like a refusal: only the reason tells them apart. Older errors carry it in
+// errors[], newer ones in details[] and status.
+function refusal(status, error = {}) {
+  const reasons = [...(error.errors ?? []), ...(error.details ?? [])].map((e) => e.reason).concat(error.status).filter(Boolean).map((r) => String(r).replaceAll("_", "").toLowerCase());
+  const daily = reasons.includes("dailylimitexceeded") || (reasons.some((r) => RATE_REASONS.has(r)) && /\bper day\b|\bdaily\b/i.test(error.message ?? ""));
+  return {
+    daily,
+    quota: daily || status === 429 || (status === 403 && reasons.some((r) => RATE_REASONS.has(r))),
+    disabled: reasons.some((r) => r === "accessnotconfigured" || r === "servicedisabled"),
+  };
+}
+
+export async function request(ctx, path, query = {}) {
+  const authHeaders = await (ctx.authHeaders ??= ctx.getAuthHeaders(ctx.env)); // one token serves the whole run
+  const search = new URLSearchParams(Object.entries(query).filter(([, v]) => v !== undefined)).toString();
+  const url = `${API}/${path}${search ? `?${search}` : ""}`;
+  for (let attempt = 0; ; attempt++) {
+    await pace(ctx);
+    let res;
+    let text;
+    try {
+      res = await ctx.fetchImpl(url, { method: "GET", headers: { ...authHeaders, Accept: "application/json" } });
+      text = await res.text();
+    } catch (err) {
+      if (attempt < 3) {
+        await ctx.sleep(SERVER_WAITS[attempt] * 1000);
+        continue;
+      }
+      throw new AxiError(`could not reach the Tag Manager API: ${err.message}`, "NETWORK_ERROR", ["Check the connection and retry"]);
+    }
+    let data = {};
+    try {
+      data = text ? JSON.parse(text) : {};
+    } catch {
+      if (res.ok) throw new AxiError(`Tag Manager API sent a reply that is not JSON: ${text.slice(0, 300)}`, "BAD_RESPONSE");
+    }
+    ctx.redactor.learn(data);
+    if (res.ok) return data;
+
+    const { quota, daily, disabled } = refusal(res.status, data.error);
+    const waits = quota ? (daily ? [] : QUOTA_WAITS) : [500, 502, 503, 504].includes(res.status) ? SERVER_WAITS : [];
+    if (attempt < waits.length) {
+      const wait = Math.min(Number(res.headers?.get?.("retry-after")) || waits[attempt], MAX_WAIT);
+      process.stderr.write(`retry ${attempt + 1}: HTTP ${res.status}${quota ? " (quota)" : ""}, waiting ${wait}s\n`);
+      await ctx.sleep(wait * 1000);
+      continue;
+    }
+    const msg = data.error?.message || text.slice(0, 300) || `HTTP ${res.status}`;
+    if (quota) {
+      throw new AxiError(`Tag Manager API quota used up (${res.status}): ${msg}`, "QUOTA_EXCEEDED", [
+        daily ? "The day's requests are used up: the count starts again at midnight Pacific time" : "Google allows 25 requests per 100 seconds for the whole Cloud project: wait two minutes and retry",
+        "This is not an access problem. Reading an export with --file needs no request",
+      ]);
+    }
+    const help = [];
+    if (res.status === 401) help.push(`Credentials were rejected: run \`${BIN} auth login\` again`);
+    if (disabled) help.push("Enable the Tag Manager API in the credentials' Cloud project");
+    else if (res.status === 403) help.push(`This account has no access to it: run \`${BIN} accounts\` to see what it can read`, `If the sign-in lacks the Tag Manager scope, run \`${BIN} auth login\``);
+    if (res.status === 404) help.push(`Run \`${BIN} accounts\` and \`${BIN} containers <account>\` to see what this account can read`);
+    throw new AxiError(`Tag Manager API ${res.status}: ${msg}`, `HTTP_${res.status}`, help);
+  }
+}
+
+export async function requestAll(ctx, path, key) {
+  const items = [];
+  let pageToken;
+  do {
+    const data = await request(ctx, path, { pageToken });
+    items.push(...(data[key] ?? []));
+    pageToken = data.nextPageToken;
+  } while (pageToken);
+  return items;
+}
