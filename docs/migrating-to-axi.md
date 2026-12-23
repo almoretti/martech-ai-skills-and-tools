@@ -33,7 +33,7 @@ Old commands linked or installed from a checkout of this repository stop working
 
 ## Differences in all three
 
-- **Output is TOON, not JSON.** Only `google-ads-axi` has `--json` here, on its reports and on `query` (`gsc-axi` has it
+- **Output is TOON, not JSON.** Only `google-ads-axi` has `--json` here, on its reports and on `query` (`gsec-axi` has it
   too). `microsoft-ads-axi` and `gmc-axi` have no JSON output, so a script that pipes them to `jq` must be rewritten.
 - **`--format json|compact` is gone** (Google and Microsoft).
 - **Flags go after the command**: `google-ads-axi campaigns 1234567890 --credentials f.json`, not before it. This

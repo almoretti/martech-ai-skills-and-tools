@@ -1,5 +1,5 @@
 // --json: the TOON view's data as one JSON document. axi-sdk-js has no JSON option, but it prints a handler's string
-// as is and lets a CLI format its own errors. The same file is in google-ads-axi and gsc-axi: keep the two identical.
+// as is and lets a CLI format its own errors. The same file is in google-ads-axi and gsec-axi: keep the two identical.
 import { AxiError, exitCodeForError } from "axi-sdk-js";
 
 const print = (doc) => JSON.stringify(doc, null, 2);
