@@ -14,6 +14,7 @@ version. No command publishes to Live. The sign-in is read-only unless you ask f
   a web container.
 - **Editing a draft**: tags, triggers, variables, built-in variables and workspaces, see [below](#editing-a-draft).
 - **Testing a draft without publishing it**: versions, environments and a preview link, see [below](#testing-a-draft-versions-and-environments).
+- **Testing which tags fire** on a page (experimental): `test`, in a hidden browser that sends no hit, see [below](#which-tags-fire-test).
 - **The live version** is read by default; `--version <number>` reads another.
 - **`--file <export.json>`** reads a Tag Manager export (Admin, Export Container): no sign-in and no request.
 - **`--json`** on every read command prints one JSON document instead of TOON.
@@ -23,7 +24,7 @@ version. No command publishes to Live. The sign-in is read-only unless you ask f
   another and expect retries (`retry 1: HTTP 403 (quota), waiting 8s`) when several follow closely. Google reports a used-up quota as a 403, like a refusal: this tool retries the
   first (`QUOTA_EXCEEDED` when it gives up, after two minutes) and not the second (`HTTP_403`).
 
-Left out: zones, folders, destinations, user permissions, templates, publishing to Live and going back to an earlier version, setting the latest version, quick previews, new environment codes, deleting environments, bulk updates, and resolving
+Left out: zones, folders, destinations, user permissions, templates (but the test helper's own), publishing to Live and going back to an earlier version, setting the latest version, quick previews, new environment codes, deleting environments, bulk updates, and resolving
 conflicts (the draft's Tag Manager link is given instead). The clients and transformations of a server container
 are only counted.
 
@@ -146,6 +147,36 @@ gtm-axi preview-link GTM-XXXX "Staging" --url https://staging.example.com/cart
   can see that environment. **Testing sends real data**: tags fire, and hits, conversions and orders count. Google does not document
   the form of the link, so it is best effort.
 
+### Which tags fire: `test`
+
+**Experimental**: not yet compared with Tag Assistant on a real container.
+
+```bash
+gtm-axi test-helper add GTM-XXXX --workspace "Checkout" --dry-run      # then --yes
+gtm-axi version create GTM-XXXX --workspace "Checkout" --name "Checkout events" --dry-run    # and point an environment at it, as above
+gtm-axi test GTM-XXXX https://staging.example.com/ --environment "Staging"
+gtm-axi test-helper remove GTM-XXXX --workspace "Checkout" --dry-run   # then --yes --fingerprint <value>
+```
+
+`test` opens the page in a hidden browser and gives it the environment's version in place of its own `gtm.js`. It lists the tags that
+fired per event with status and time, the tags not seen, the data layer, the consent state, and what vendors would have
+been sent. The page may be on a private address, such as `localhost`, only when that is the address you give.
+
+- **Playwright is optional**, and only `test` needs it: `npm install playwright && npx playwright install --with-deps chromium` in a folder
+  outside this repository, then run `test` there or set `PLAYWRIGHT_DIR` to it.
+- **The test helper** is a custom template, a trigger on every event and one tag, all called `gtm-axi test helper`. The tag asks Tag Manager
+  which tags fired and tells a function that only the test's browser has; for visitors it does nothing. While it is in a draft, `status` and `version create` warn, and
+  the version's name says so. Take it out before the version meant for Live. When `add` or `remove` breaks off, it names what was done; repeat it
+  to finish. `remove` deletes only parts with this name and this tool's mark in their notes, and nothing when something else uses them.
+- **No hit is sent, and no option changes that.** Only GETs leave this machine: the page and what is on its own host, scripts, styles and
+  fonts, and other sites' files without values in the address. Vendors' own scripts load, as the hits come from them, so a vendor can see that
+  its script was asked for. Hits, every POST (the page's own too), WebSockets and private addresses are answered here or
+  refused. A page that needs its own POSTs to show something may look different.
+- **Not covered**: a GET to the page's own host that does something, and a hit that an unknown vendor dresses up as a script, look like ordinary files and are sent.
+  A page with a password prompt cannot be opened.
+- **`not tested`, exit 1**, unless the page loaded exactly one copy of the container and the helper reported. A renamed or proxied `gtm.js` is not recognised.
+- **Not seen is not broken**: nothing is clicked, filled in or bought, and no consent is given.
+
 ### Things to check: `audit`
 
 `gtm-axi audit GTM-XXXX`, also with `--version` or `--file`, for web containers. Each row is something to look at, and may be
@@ -185,11 +216,13 @@ output, above all with `--full`.
 ## Development
 
 ```bash
-npm test      # mocked API and token: no credentials or network needed
+npm test      # mocked API and token: no credentials or network needed; the browser test is skipped without Playwright
+PLAYWRIGHT_DIR=<folder> npm test
 ```
 
 `src/`: `http.js` and `auth.js` (requests, sign-in), `source.js` (live, version or file), `container.js` (a version and its
 references), `compare.js` (what differs between two entities), `audit.js` (the checks), `commands.js` (raw data in, raw view out), `workspace.js` (drafts), `staging.js` (versions, environments, preview link), `write.js` (the one writer for tags, triggers and variables),
+`helper-template.js` and `helper.js` (the test helper), `pagetest.js`, `browser.js`, `traffic.js` and `web.js` (`test`: the report, the browser, what may load, how it is fetched),
 `confirm.js` (what a write needs first), `risks.js` (what is flagged), `redact.js` and `output.js` (the only way out).
 `test/fixtures/web-container-export.json` is a made-up web container.
 

@@ -4,11 +4,14 @@ import { runAxiCli } from "axi-sdk-js";
 import { BIN } from "./args.js";
 import { auth, googleHeaders } from "./auth.js";
 import * as read from "./commands.js";
+import { testHelper } from "./helper.js";
 import { jsonOptions, wantsJson } from "./json.js";
 import { present } from "./output.js";
+import { test } from "./pagetest.js";
 import { createRedactor } from "./redact.js";
 import { environment, environments, previewLink, version } from "./staging.js";
 import { VERSION } from "./version.js";
+import { fetchWeb } from "./web.js";
 import { status, workspace, workspaces } from "./workspace.js";
 import { builtins, isVerb, writeItem } from "./write.js";
 
@@ -94,6 +97,20 @@ const HELP = {
     flags: { "--url": "the page to test, http or https (required)", "--json": "JSON instead of TOON" },
     examples: [`${BIN} preview-link GTM-XXXX "Staging" --url https://staging.example.com/`],
   },
+  "test-helper": {
+    description: "Put the helper `gtm-axi test` needs into a draft, or take it out: a custom template, a trigger on every event and one tag. The tag tells the test's browser which tags fired; for visitors it does nothing. Experimental",
+    usage: `${BIN} test-helper add <container> --workspace <name or id> --dry-run | --yes  |  ${BIN} test-helper remove <container> --workspace <name or id> --dry-run | --yes --fingerprint <value>`,
+    container: CONTAINER_HELP,
+    flags: { ...WORKSPACE_HELP, "--dry-run": "show what would be made or deleted; changes nothing", "--yes": "send it (required)", "--fingerprint": "remove: the fingerprint the dry-run printed (required); it stays good for the parts that are left when something broke off", "--full": "add: the template's code in the dry-run", "--json": "JSON instead of TOON" },
+    examples: [`${BIN} test-helper add GTM-XXXX --workspace "Checkout" --dry-run`],
+  },
+  test: {
+    description: "Open a page in a hidden browser with the version an environment shows, and list which tags fired on which event, the data layer, the consent state and the requests vendors would have got. No hit is sent: tracking and everything else that sends data is answered by a stub, and no option changes that. Nothing is clicked, filled in or bought. Exits 1 with `not tested` when the page did not load exactly one copy of the container or the helper did not report. Needs the test helper in that version, and Playwright. Experimental",
+    usage: `${BIN} test <container> <url> --environment <name or id>`,
+    container: CONTAINER_HELP,
+    flags: { "--environment": "the environment whose version is tested (required)", ...JSON_HELP },
+    examples: [`${BIN} test GTM-XXXX https://staging.example.com/ --environment "Staging"`],
+  },
   trigger: itemHelp("trigger", `"CE - purchase" --workspace "Checkout" --body @trigger.json`),
   variable: itemHelp("variable", `"DLV - value" --workspace "Checkout" --param name=ecommerce.value`),
   builtins: {
@@ -119,24 +136,25 @@ check:    diff [from] [to], audit (both experimental)
 drafts:   workspaces, status, workspace create|rename|sync, builtins, builtins enable,
           tag|trigger|variable create|update|delete|revert, tag pause|unpause
 staging:  version create, environments, environment show|create|update|point, preview-link <environment> --url <page>
+testing:  test-helper add|remove, test <url> --environment <name> (experimental; needs Playwright)
 other:    auth login|status
 The live version is read unless --version <number> names another. --file <export.json> reads a Tag Manager export
 instead, with no sign-in and no request. --json prints JSON instead of TOON.
 Secrets are hidden in all output, except the code in the link \`preview-link\` prints. Custom HTML and template code are left out unless --full.
 Drafts, versions and environments can be changed, never Live. Look with --dry-run, then send with --yes and the
 --fingerprint it printed (none to create an item, a workspace or an environment,
-nor for builtins enable). Needs \`${BIN} auth login --write\`, or --staging to save versions.
+nor for builtins enable or test-helper add). Needs \`${BIN} auth login --write\`, or --staging to save versions.
 \`environment point\` is publishing to that environment: every site that carries its snippet gets the version at once.
 Requests go out 4 seconds apart: Google allows 25 per 100 seconds for a Cloud project.
 auth (first match): GTM_SERVICE_ACCOUNT_KEY, GTM_OAUTH_TOKEN, ~/.config/gtm-axi/credentials.json (auth login), Application Default Credentials
-env: GTM_CONTAINER (default container), GTM_CLIENT_ID / GTM_CLIENT_SECRET (OAuth client for auth login)
+env: GTM_CONTAINER (default container), PLAYWRIGHT_DIR (folder whose node_modules has Playwright, for \`test\`), GTM_CLIENT_ID / GTM_CLIENT_SECRET (OAuth client for auth login)
 `;
 
-export async function main({ argv = process.argv.slice(2), env = process.env, fetchImpl = globalThis.fetch, getAuthHeaders = googleHeaders, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, stdout } = {}) {
-  const ctx = { env, fetchImpl, getAuthHeaders, sleep, now, json: wantsJson(argv), redactor: createRedactor() };
+export async function main({ argv = process.argv.slice(2), env = process.env, fetchImpl = globalThis.fetch, getAuthHeaders = googleHeaders, fetchWeb: web = fetchWeb, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, stdout } = {}) {
+  const ctx = { env, fetchImpl, getAuthHeaders, fetchWeb: web, sleep, now, json: wantsJson(argv), redactor: createRedactor() };
   const { home, ...commandFns } = read;
   const drafts = {
-    workspaces, workspace, status, builtins, version, environments, environment, "preview-link": previewLink,
+    workspaces, workspace, status, builtins, version, environments, environment, "preview-link": previewLink, "test-helper": testHelper, test,
     tag: (c, args) => (isVerb(args[0]) ? writeItem(c, "tag", args) : read.tag(c, args)),
     trigger: (c, args) => writeItem(c, "trigger", args),
     variable: (c, args) => writeItem(c, "variable", args),
@@ -150,7 +168,7 @@ export async function main({ argv = process.argv.slice(2), env = process.env, fe
   // Shadows axi-sdk-js's own update, which installs whatever npm has under this name; this CLI is not published there.
   commands.update = () => ({ update: "from the repository, not npm", steps: ["In your clone of martech-ai-skills-and-tools: `git pull`", `Then in CLI/${BIN}: \`npm install\``] });
   await runAxiCli({
-    description: "Google Tag Manager for agents: containers, tags, triggers, variables, versions, export files, diff and audit; edits drafts, saves versions and points environments with --yes, never publishes to Live",
+    description: "Google Tag Manager for agents: containers, tags, triggers, variables, versions, export files, diff and audit; edits drafts, saves versions and points environments with --yes, never publishes to Live; tests which tags fire on a page (experimental)",
     version: VERSION,
     argv,
     stdout,

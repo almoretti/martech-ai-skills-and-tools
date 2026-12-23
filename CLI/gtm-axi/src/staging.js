@@ -4,11 +4,14 @@ import { BIN, noMore, parseArgs, takeContainer, usage } from "./args.js";
 import { fieldChanges } from "./compare.js";
 import { checkConfirmed, checkFingerprint, checkInput, DRY_RUN, dryRunHelp, fingerprintOf, WRITE_FLAGS } from "./confirm.js";
 import { indexContainer } from "./container.js";
+import { hasHelper, HELPER, HELPER_WARNING } from "./helper-template.js";
 import { request, requestAll } from "./http.js";
 import { checkVersion, containerPath } from "./source.js";
 import { describeDraft, needWorkspace, openWorkspace, pick, readDraftFingerprint } from "./workspace.js";
 
 // ---- version create ------------------------------------------------------------------------------------------------
+
+const versionName = (name, helper) => (helper && !name.includes(HELPER) ? `${name} [with ${HELPER}]` : name);
 
 export async function version(ctx, [action, ...rest]) {
   if (action !== "create") throw usage("version needs create", [`\`${BIN} versions\` lists the saved ones; publishing one is left to a person in Tag Manager`]);
@@ -24,14 +27,14 @@ export async function version(ctx, [action, ...rest]) {
   const draft = await openWorkspace(ctx, container, flags.workspace);
   const { workspace_id: id } = draft.head;
   if (flags["dry-run"]) {
-    const { view, help, fingerprint } = await describeDraft(ctx, draft, flags);
+    const { view, help, fingerprint, helper } = await describeDraft(ctx, draft, flags);
     return {
       rows: "changes",
       full: flags.full,
       view: {
         ...draft.head,
         result: DRY_RUN,
-        would: `save this draft as version \`${flags.name}\`; Live stays as it is, the Latest environment shows the new version at once`,
+        would: `save this draft as version \`${versionName(flags.name, helper)}\`; Live stays as it is, the Latest environment shows the new version at once`,
         deletes_workspace: `Google deletes workspace ${id} when it saves the version, and makes a new one`,
         fingerprint,
         ...view,
@@ -40,10 +43,11 @@ export async function version(ctx, [action, ...rest]) {
     };
   }
 
+  const helper = await hasHelper(ctx, draft);
   // Google takes no fingerprint here: compared as late as possible
   checkFingerprint(flags, { name: draft.workspace.name, fingerprint: await readDraftFingerprint(ctx, draft) });
   process.stderr.write(`saving workspace ${id} as a version: Google deletes that workspace and makes a new one\n`);
-  const made = await request(ctx, `${draft.path}:create_version`, {}, { method: "POST", body: { name: flags.name } });
+  const made = await request(ctx, `${draft.path}:create_version`, {}, { method: "POST", body: { name: versionName(flags.name, helper) } });
   const { containerVersion: saved = {}, newWorkspacePath, compilerError, syncStatus = {} } = made;
   const version = saved.containerVersionId;
   const next = /\/workspaces\/(\d+)$/.exec(newWorkspacePath ?? "")?.[1];
@@ -63,6 +67,7 @@ export async function version(ctx, [action, ...rest]) {
       result: "version saved; not live until a person publishes it",
       version,
       version_name: saved.name,
+      ...(helper ? { test_helper: HELPER_WARNING } : {}),
       deleted_workspace_id: id,
       new_workspace_id: next,
       link,
@@ -86,7 +91,7 @@ const row = (e) => ({ id: e.environmentId, name: e.name, type: e.type, version: 
 const nowhere = indexContainer({});
 const differences = (before, after) => fieldChanges(nowhere, nowhere, before && sendable(before), sendable(after));
 
-async function openEnvironment(ctx, container, wanted) {
+export async function openEnvironment(ctx, container, wanted) {
   const parent = await containerPath(ctx, container);
   const environment = pick(await listEnvironments(ctx, parent), "environmentId", "environment", wanted, `in ${container}`);
   return { parent, path: `${parent}/environments/${environment.environmentId}`, environment };
@@ -118,7 +123,7 @@ async function send(ctx, container, path, flags, changes, kept) {
   return stored;
 }
 
-function checkUrl(text, flag) {
+export function checkUrl(text, flag) {
   let url;
   try {
     url = new URL(text);

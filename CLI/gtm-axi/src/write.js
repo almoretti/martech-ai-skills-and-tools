@@ -24,10 +24,11 @@ async function readLists(ctx, path, keys) {
   for (const key of keys) version[key] = await requestAll(ctx, `${path}/${LISTS[key][0]}`, LISTS[key][1] ?? key);
   return version;
 }
-// Everything that can refer to something else.
-async function readAll(ctx, { parent, path }) {
-  const { features } = await request(ctx, parent);
-  return readLists(ctx, path, Object.keys(LISTS).filter((key) => !LISTS[key][2] || !features || features[LISTS[key][2]]));
+// Everything that can refer to something else, and the container itself.
+export async function readAll(ctx, { parent, path }) {
+  const container = await request(ctx, parent);
+  const { features } = container;
+  return { container, ...(await readLists(ctx, path, Object.keys(LISTS).filter((key) => !LISTS[key][2] || !features || features[LISTS[key][2]]))) };
 }
 
 // ---- input ---------------------------------------------------------------------------------------------------------

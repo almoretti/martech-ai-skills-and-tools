@@ -31,7 +31,7 @@ export function readExport(ctx, file) {
   return normal;
 }
 
-async function readVersion(ctx, container, path, id) {
+export async function readVersion(ctx, container, path, id) {
   try {
     const version = await request(ctx, id === undefined ? `${path}/versions:live` : `${path}/versions/${id}`);
     return { from: id === undefined ? "live version" : "version asked for; not necessarily live", ...indexContainer(normalise(version)) };

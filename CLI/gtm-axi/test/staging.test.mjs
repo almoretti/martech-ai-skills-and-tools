@@ -27,6 +27,7 @@ const DISCOVERY = [
   ["GET", `${C}/versions/\\d+`, []],
   ["GET", `${C}/workspaces`, ["pageToken"]],
   ["GET", `${C}/workspaces/\\d+/status`, []],
+  ["GET", `${C}/workspaces/\\d+/templates`, ["pageToken"]],
   ["POST", `${C}/workspaces/\\d+:create_version`, []],
   ["GET", `${C}/environments`, ["pageToken"]],
   ["POST", `${C}/environments`, []],
@@ -56,6 +57,7 @@ function reply(gtm, method, path, body) {
   if (path.endsWith("version_headers")) return { containerVersionHeader: [{ containerVersionId: "5", name: "Five" }, { containerVersionId: "7", name: "Seven" }] };
   if (path.includes("/versions/")) return gtm.version;
   if (path.endsWith("/workspaces")) return { workspace: [{ ...ids, workspaceId: "3", name: "Checkout", fingerprint: "900" }] };
+  if (path.endsWith("/templates")) return { template: gtm.templates };
   if (path.endsWith("/status")) return { workspaceChange: gtm.changes, mergeConflict: gtm.conflicts };
   if (path.endsWith(":create_version")) return gtm.created;
   if (path.endsWith("/environments")) return method === "GET" ? { environment: gtm.environments } : { ...ids, ...body, environmentId: "9", authorizationCode: CODE };
@@ -115,7 +117,7 @@ test("only listed writes are sent, and none that publishes, whatever a command w
   const ctx = (write) => ({ write, env: {}, getAuthHeaders: async () => ({}), fetchImpl: async () => assert.fail("sent"), redactor: createRedactor() });
   const refused = [
     ...["GET", "POST", "PUT", "DELETE"].flatMap((method) => [`${PATH}/versions/7:publish`, `${PATH}/versions/7:set_latest`, `${PATH}/environments/4:reauthorize`, `${PATH}/workspaces/3:quick_preview`].map((path) => [method, path])),
-    ["DELETE", `${PATH}/environments/4`], ["DELETE", `${PATH}/versions/7`], ["PUT", `${PATH}/versions/7`], ["DELETE", `${PATH}/workspaces/3`], ["DELETE", PATH], ["PUT", PATH], ["PATCH", `${PATH}/environments/4`],
+    ["DELETE", `${PATH}/environments/4`], ["DELETE", `${PATH}/versions/7`], ["PUT", `${PATH}/versions/7`], ["DELETE", `${PATH}/workspaces/3`], ["PUT", `${PATH}/workspaces/3/templates/1`], ["POST", `${PATH}/workspaces/3/templates:import_from_gallery`], ["POST", `${PATH}/workspaces/3/templates/1:revert`], ["DELETE", PATH], ["PUT", PATH], ["PATCH", `${PATH}/environments/4`],
     ["POST", `${PATH}/workspaces/3/tags/1:publish`], ["POST", `${PATH}/workspaces/3:bulk_update`], ["POST", `${PATH}/environments/4`], ["PUT", `${PATH}/environments/4/../../versions/7`], ["POST", `${PATH}/versions/7%3Apublish`],
     ["GET", `${PATH}/versions/7?x=:publish`], ["GET", `${PATH}/versions/7%3Apublish`],
   ];

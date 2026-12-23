@@ -4,6 +4,7 @@ import { AxiError } from "axi-sdk-js";
 import { BIN, noMore, parseArgs, takeContainer, usage } from "./args.js";
 import { ENTITIES, fieldChanges } from "./compare.js";
 import { indexContainer } from "./container.js";
+import { hasHelper, HELPER_WARNING } from "./helper-template.js";
 import { request, requestAll } from "./http.js";
 import { FULL_WARNING } from "./output.js";
 import { risks } from "./risks.js";
@@ -88,6 +89,7 @@ const RESOLVE = "Conflicts are resolved in Tag Manager: open `link`";
 // The whole draft for reading: what it changes, what to look at in it, its conflicts.
 export async function describeDraft(ctx, draft, { full }) {
   const { from, to, changes, conflicts, fingerprint } = await readDraft(ctx, draft);
+  const helper = await hasHelper(ctx, draft);
   const rows = changes.map(({ key, item, id, entity, before, deleted }) => {
     const after = deleted ? undefined : entity;
     return { change: deleted ? "deleted" : before ? "changed" : "added", item, id, name: entity.name ?? "", flagged: risks(to, key, before, after), fields: fieldChanges(from, to, before ?? (deleted ? entity : undefined), after) };
@@ -95,9 +97,11 @@ export async function describeDraft(ctx, draft, { full }) {
   const count = (change) => rows.filter((r) => r.change === change).length;
   return {
     fingerprint,
+    helper,
     view: {
       compared_with: { version: from.version.containerVersionId ?? "none saved yet", name: from.version.name ?? "" },
       note: LATEST_NOTE,
+      ...(helper ? { test_helper: HELPER_WARNING } : {}),
       ...(full ? { warning: FULL_WARNING } : {}),
       conflicts: conflicts.length ? conflicts.map((m) => conflictRow(m, to)) : "0 conflicts",
       added: count("added"), deleted: count("deleted"), changed: count("changed"),

@@ -29,7 +29,7 @@ function refusal(status, error = {}) {
 }
 
 // Every write there is. Publishing, set_latest and reauthorize are not among them, nor is deleting anything but a tag,
-// trigger or variable of a draft; no path that is not listed is sent.
+// trigger, variable or template of a draft; no path that is not listed is sent.
 const CONTAINER = "accounts/\\d+/containers/\\d+";
 const WRITES = [
   ["POST", "/workspaces"],
@@ -39,6 +39,8 @@ const WRITES = [
   ["PUT", "/workspaces/\\d+/(?:tags|triggers|variables)/\\d+"],
   ["DELETE", "/workspaces/\\d+/(?:tags|triggers|variables)/\\d+"],
   ["POST", "/workspaces/\\d+/(?:tags|triggers|variables)/\\d+:revert"],
+  ["POST", "/workspaces/\\d+/templates"], // only for the test helper
+  ["DELETE", "/workspaces/\\d+/templates/\\d+"],
   ["POST", "/workspaces/\\d+:create_version", "staging"],
   ["POST", "/environments"],
   ["PUT", "/environments/\\d+"],
