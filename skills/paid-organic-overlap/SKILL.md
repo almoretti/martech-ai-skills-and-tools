@@ -28,8 +28,10 @@ cd martech-ai-skills-and-tools/CLI/google-ads-axi && npm install && npm link
 cd ../gsc-axi && npm install && npm link
 ```
 
-> **Do not run `npm install -g gsc-axi`, `gsc-axi update` or `npx gsc-axi`.** The npm package named `gsc-axi` is an
-> unrelated project with the same command name. If it is installed, run `npm uninstall -g gsc-axi`, then the steps above.
+> **Do not run `npm install -g gsc-axi` or `npx gsc-axi`.** The npm package named `gsc-axi` is an unrelated project with
+> the same command name. If it is installed, run `npm uninstall -g gsc-axi`, then the steps above. To update either CLI,
+> `git pull` in the clone, then `npm install` in the CLI's folder. Their `update` command only prints these steps; if a
+> CLI's `--help` lists `update` under `built-in`, that copy is older and its `update` asks npm: `git pull` instead.
 
 Signing in is the user's step, because it opens a browser: `google-ads-axi auth login --help` and
 `gsc-axi auth login --help`, or the README in each CLI's folder. Never print credentials.

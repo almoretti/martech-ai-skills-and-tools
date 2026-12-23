@@ -222,3 +222,15 @@ test("the installed command reads .env from the folder it runs in", () => {
   const r = spawnSync(process.execPath, [fileURLToPath(new URL("../bin/gmc-axi.js", import.meta.url)), "auth"], { cwd: dir, env, encoding: "utf8" });
   assert.match(r.stdout, /oauth-user \(missing-token\.json\)/);
 });
+
+test("update prints the repository steps and never asks npm", async (t) => {
+  const fetched = t.mock.method(globalThis, "fetch", async () => { throw new Error("no network"); });
+  for (const flags of [[], ["--check"], ["--help"]]) {
+    const r = await run(["update", ...flags]);
+    assert.equal(r.code, 0);
+    assert.match(r.out, /`git pull`[\s\S]*CLI\/gmc-axi: `npm install`/);
+    assert.equal(r.calls.length, 0);
+  }
+  assert.equal(fetched.mock.callCount(), 0);
+  assert.doesNotMatch((await run(["--help"])).out, /built-in|latest published/);
+});

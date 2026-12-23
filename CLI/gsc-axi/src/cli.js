@@ -627,6 +627,8 @@ export async function main({ argv = process.argv.slice(2), env = process.env, fe
   commands.inspect = wrap("inspect", (a) => inspect(ctx, a));
   commands.sitemaps = wrap("sitemaps", (a) => sitemaps(ctx, a));
   for (const [name, fn] of Object.entries(writes)) commands[name] = wrap(name, (a) => fn(ctx, a));
+  // Shadows axi-sdk-js's own update, which installs whatever npm has under this name; this CLI is not published there.
+  commands.update = () => ({ update: "from the repository, not npm", steps: ["In your clone of martech-ai-skills-and-tools: `git pull`", `Then in CLI/${BIN}: \`npm install\``] });
   await runAxiCli({
     description: "Google Search Console for agents: queries, pages, trends, striking-distance and CTR insights, URL inspection, sitemaps",
     version: VERSION,

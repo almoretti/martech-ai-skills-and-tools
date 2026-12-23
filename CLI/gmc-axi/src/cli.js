@@ -635,6 +635,8 @@ export async function main({ argv = process.argv.slice(2), env = process.env, fe
       return runMethod(m, rest, ctx);
     };
   }
+  // Shadows axi-sdk-js's own update, which installs whatever npm has under this name; this CLI is not published there.
+  commands.update = () => ({ update: "from the repository, not npm", steps: ["In your clone of martech-ai-skills-and-tools: `git pull`", `Then in CLI/${BIN}: \`npm install\``] });
   await runAxiCli({
     description: "Google Merchant Center (Merchant API v1) for agents: products, issues, feeds, reports, promotions, account settings",
     version: VERSION,

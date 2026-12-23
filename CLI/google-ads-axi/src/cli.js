@@ -629,6 +629,8 @@ export async function main({ argv = process.argv.slice(2), env = process.env, fe
   };
   for (const [name, def] of Object.entries(REPORTS)) commands[name] = (args) => runReport(name, def, args, base);
   for (const [alias, target] of Object.entries(ALIASES)) commands[alias] = (args) => runReport(target, REPORTS[target], args, base);
+  // Shadows axi-sdk-js's own update, which installs whatever npm has under this name; this CLI is not published there.
+  commands.update = () => ({ update: "from the repository, not npm", steps: ["In your clone of martech-ai-skills-and-tools: `git pull`", `Then in CLI/${BIN}: \`npm install\``] });
   await runAxiCli({
     description: "Read-only Google Ads API for agents: campaigns, ads, keywords, search terms, conversions, GAQL",
     version: VERSION,

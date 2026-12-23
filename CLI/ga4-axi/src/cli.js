@@ -746,6 +746,8 @@ export async function main({ argv = process.argv.slice(2), env = process.env, fe
   run.realtime = (c, a) => report(c, "realtime", a, { description: "Realtime", ...REALTIME });
   for (const name of Object.keys(SETTINGS)) run[name] = (c, a) => settings(c, name, a);
   const commands = Object.fromEntries(Object.entries(run).map(([name, fn]) => [name, (args) => (args.includes("--help") ? helpFor(name) : fn(ctx, args))]));
+  // Shadows axi-sdk-js's own update, which installs whatever npm has under this name; this CLI is not published there.
+  commands.update = () => ({ update: "from the repository, not npm", steps: ["In your clone of martech-ai-skills-and-tools: `git pull`", `Then in CLI/${BIN}: \`npm install\``] });
   await runAxiCli({
     description: "Google Analytics 4 for agents: traffic, pages, events and key events, period comparison, custom reports, realtime, property settings; read-only",
     version: VERSION,

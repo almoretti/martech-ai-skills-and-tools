@@ -436,3 +436,15 @@ test("auth login --manual prints a link; --code exchanges the pasted URL's code 
   assert.equal(c.calls[0].body.get("redirect_uri"), "http://localhost:8765");
   assert.equal(JSON.parse(readFileSync(path, "utf8")).refresh_token, "r");
 });
+
+test("update prints the repository steps and never asks npm", async (t) => {
+  const fetched = t.mock.method(globalThis, "fetch", async () => { throw new Error("no network"); });
+  for (const flags of [[], ["--check"], ["--help"]]) {
+    const r = await run(["update", ...flags]);
+    assert.equal(r.code, 0);
+    assert.match(r.out, /`git pull`[\s\S]*CLI\/microsoft-ads-axi: `npm install`/);
+    assert.equal(r.calls.length, 0);
+  }
+  assert.equal(fetched.mock.callCount(), 0);
+  assert.doesNotMatch((await run(["--help"])).out, /built-in|latest published/);
+});

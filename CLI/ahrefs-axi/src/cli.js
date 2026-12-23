@@ -381,6 +381,8 @@ export async function main({ argv = process.argv.slice(2), env = process.env, fe
     const e = find(tool, n.join("/"));
     if (e) commands[alias] = (args) => runEndpoint(e, args, ctx, [alias, ...args]);
   }
+  // Shadows axi-sdk-js's own update, which installs whatever npm has under this name; this CLI is not published there.
+  commands.update = () => ({ update: "from the repository, not npm", steps: ["In your clone of martech-ai-skills-and-tools: `git pull`", `Then in CLI/${BIN}: \`npm install\``] });
   await runAxiCli({
     description: "Read-only Ahrefs API v3 for agents: backlinks, keywords, SERPs, rank tracking, site audit, GSC, web analytics",
     version: VERSION,

@@ -396,3 +396,15 @@ test("home lists the properties", async () => {
   const r = await run([], { env, route: () => ({ accountSummaries: [{ account: "accounts/9", displayName: "Acme", propertySummaries: [{ property: "properties/1", displayName: "Site" }] }] }) });
   assert.match(r.out, /properties\[1\]\{property,name,account,account_id,type\}/);
 });
+
+test("update prints the repository steps and never asks npm", async (t) => {
+  const fetched = t.mock.method(globalThis, "fetch", async () => { throw new Error("no network"); });
+  for (const flags of [[], ["--check"], ["--help"]]) {
+    const r = await run(["update", ...flags]);
+    assert.equal(r.code, 0);
+    assert.match(r.out, /`git pull`[\s\S]*CLI\/ga4-axi: `npm install`/);
+    assert.equal(r.calls.length, 0);
+  }
+  assert.equal(fetched.mock.callCount(), 0);
+  assert.doesNotMatch((await run(["--help"])).out, /built-in|latest published/);
+});

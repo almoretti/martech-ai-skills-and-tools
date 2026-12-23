@@ -286,3 +286,16 @@ test("--json errors are JSON with the usual exit codes", async () => {
   assert.equal(api.code, 1);
   assert.deepEqual(JSON.parse(api.out), { error: "Google Ads API 403: no", code: "PERMISSION_DENIED" });
 });
+
+test("update prints the repository steps and never asks npm", async (t) => {
+  const fetched = t.mock.method(globalThis, "fetch", async () => { throw new Error("no network"); });
+  for (const flags of [[], ["--check"], ["--help"]]) {
+    const r = await run(["update", ...flags]);
+    assert.equal(r.code, 0);
+    assert.match(r.out, /`git pull`[\s\S]*CLI\/google-ads-axi: `npm install`/);
+    assert.equal(r.calls.length, 0);
+  }
+  assert.match(JSON.parse((await run(["update", "--json"])).out).steps[0], /git pull/);
+  assert.equal(fetched.mock.callCount(), 0);
+  assert.doesNotMatch((await run(["--help"])).out, /built-in|latest published/);
+});
