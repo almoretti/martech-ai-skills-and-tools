@@ -31,7 +31,8 @@ function findSkillDirs(dir, out = []) {
 
 // Only skills under skills/ are shipped by the marketplace. CLI skills live with their CLI
 // under CLI/<name>/skills/ and are installed alongside the CLI — they are NOT bundled here,
-// because they need the CLI binary + credentials to do anything.
+// because they need the CLI binary + credentials to do anything. The exception: a skill that spans several CLIs
+// belongs to no single one, so it may live under skills/ when its SKILL.md declares those CLIs as requirements.
 const SKILLS_DIR = join(ROOT, 'skills');
 const skills = (existsSync(SKILLS_DIR) ? findSkillDirs(SKILLS_DIR) : [])
   .map((d) => './' + relative(ROOT, d).split('\\').join('/'))

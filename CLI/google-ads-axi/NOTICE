@@ -1,8 +1,8 @@
 google-ads-axi
 Copyright (c) 2026 Alessandro Moretti. Licensed under the Apache License, Version 2.0 (see LICENSE).
 
-This product is an AXI rebuild of google-ads-cli (CLI/google-ads-cli in this repository), which is itself a
-derivative work of:
+This product is an AXI rebuild of google-ads-cli, a renamed fork by Alessandro Moretti that this repository
+held until December 2026, which is itself a derivative work of:
 
     google-ads-open-cli
     Copyright (c) Benn Huang <tohuangbin@gmail.com>

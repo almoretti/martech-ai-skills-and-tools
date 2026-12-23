@@ -249,3 +249,53 @@ test("auth login --manual prints a link; --code exchanges the pasted URL's code 
   assert.equal(sent.get("redirect_uri"), "http://127.0.0.1:8765");
   assert.equal(JSON.parse(readFileSync(join(dir, "c.json"), "utf8")).refresh_token, "r");
 });
+
+test("--json prints the TOON view's data with rows, count, more and total", async () => {
+  const reply = () => ({
+    results: [{ campaign: { id: "1", name: "Brand" }, metrics: { clicks: "50", costMicros: "12345678" } }],
+    totalResultsCount: "7",
+    summaryRow: { metrics: { clicks: "90" } },
+  });
+  const cut = await run(["campaign-stats", CID, "--limit", "1", "--json"], { reply });
+  assert.equal(cut.code, 0);
+  const d = JSON.parse(cut.out);
+  assert.deepEqual(d.rows, [{ id: "1", name: "Brand", impressions: 0, clicks: 50, cost: 12.35, conversions: 0 }]);
+  assert.deepEqual([d.count, d.more, d.total, d.period, d.totals.clicks], [1, true, 7, "LAST_30_DAYS", 90]);
+  assert.match(d.help[0], /--json --limit 5/);
+
+  const q = JSON.parse((await run(["query", CID, "SELECT campaign.name FROM campaign", "--json"], { reply: () => ({ results: [{ campaign: { name: "C" } }], totalResultsCount: "1" }) })).out);
+  assert.deepEqual([q.rows, q.count, q.more], [[{ name: "C" }], 1, false]);
+  const qCut = JSON.parse((await run(["query", CID, "SELECT campaign.name FROM campaign LIMIT 1", "--json"], { reply: () => ({ results: [{ campaign: { name: "C" } }], totalResultsCount: "9" }) })).out);
+  assert.deepEqual([qCut.count, qCut.more, qCut.total], [1, true, 9]);
+  const one = JSON.parse((await run(["campaign", CID, "99", "--json"], { reply: () => ({ results: [{ campaign: { id: "99" } }] }) })).out);
+  assert.deepEqual([one.rows[0].id, one.count, one.more], ["99", 1, false]);
+  const none = JSON.parse((await run(["search-terms", CID, "--json"], { reply: () => ({ results: [], totalResultsCount: "0" }) })).out);
+  assert.deepEqual([none.rows, none.count, none.more], [[], 0, false]);
+  assert.match(none.message, /^0 rows/);
+  assert.match(JSON.parse((await run(["campaigns", CID, "--json", "--dry-run"])).out).gaql, /^SELECT/);
+});
+
+test("--json errors are JSON with the usual exit codes", async () => {
+  for (const argv of [["campaigns", CID, "--json", "--bogus"], ["query", CID, "DROP", "--json"], ["nope", "--json"], ["--json", "campaigns", CID], ["customers", "--json"]]) {
+    const r = await run(argv);
+    assert.equal(r.code, 2, argv.join(" "));
+    assert.equal(JSON.parse(r.out).code, "VALIDATION_ERROR");
+    assert.equal(r.calls.length, 0);
+  }
+  const api = await run(["campaigns", CID, "--json"], { reply: () => ({ status: 403, body: { error: { message: "no", status: "PERMISSION_DENIED" } } }) });
+  assert.equal(api.code, 1);
+  assert.deepEqual(JSON.parse(api.out), { error: "Google Ads API 403: no", code: "PERMISSION_DENIED" });
+});
+
+test("update prints the repository steps and never asks npm", async (t) => {
+  const fetched = t.mock.method(globalThis, "fetch", async () => { throw new Error("no network"); });
+  for (const flags of [[], ["--check"], ["--help"]]) {
+    const r = await run(["update", ...flags]);
+    assert.equal(r.code, 0);
+    assert.match(r.out, /`git pull`[\s\S]*CLI\/google-ads-axi: `npm install`/);
+    assert.equal(r.calls.length, 0);
+  }
+  assert.match(JSON.parse((await run(["update", "--json"])).out).steps[0], /git pull/);
+  assert.equal(fetched.mock.callCount(), 0);
+  assert.doesNotMatch((await run(["--help"])).out, /built-in|latest published/);
+});

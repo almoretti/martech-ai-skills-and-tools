@@ -1105,6 +1105,8 @@ export async function main({ argv = process.argv.slice(2), env = process.env, fe
 
   commands.auth = (args) => authCommand(args, ctx);
 
+  // Shadows axi-sdk-js's own update, which installs whatever npm has under this name; this CLI is not published there.
+  commands.update = () => ({ update: "from the repository, not npm", steps: ["In your clone of martech-ai-skills-and-tools: `git pull`", `Then in CLI/${BIN}: \`npm install\``] });
   await runAxiCli({
     description: "Read-only Microsoft Advertising (Bing Ads) API v13 for agents: accounts, campaigns, keywords, audiences, conversion tracking, reports",
     version: VERSION,

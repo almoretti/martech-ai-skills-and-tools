@@ -77,7 +77,7 @@ case "$cmd" in
     [[ $# -ge 2 ]] || usage
     remote=$1 branch=$2; shift 2
     [[ "$branch" != refs/* ]] || die "give the branch name, not $branch"
-    todefault= dry=
+    todefault="" dry=""
     for a in "$@"; do case "$a" in
       --to-default) todefault=1;; --dry-run) dry=1;; *) usage;; esac; done
     ls=$(git -C "$wt" ls-remote --symref "$remote" HEAD 2>&1) || die "cannot reach $remote: $ls"

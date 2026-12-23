@@ -7,7 +7,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROLES="$HERE/../roles"
 role="${1:-}"; shift || true
-[[ -z "$role" || ! -f "$ROLES/$role.md" ]] && { echo "usage: pi-role.sh <role> [opts] <task>; roles: $(ls "$ROLES" | grep '\.md$' | sed 's/\.md$//' | tr '\n' ' ')" >&2; exit 2; }
+[[ -z "$role" || ! -f "$ROLES/$role.md" ]] && { echo "usage: pi-role.sh <role> [opts] <task>; roles: $(for f in "$ROLES"/*.md; do basename "$f" .md; done | tr '\n' ' ')" >&2; exit 2; }
 # shellcheck disable=SC1091
 source "$ROLES/models.env"
 key="$(echo "$role" | tr 'a-z-' 'A-Z_')"
@@ -33,7 +33,8 @@ PI="${PI_BIN:-$(command -v pi || true)}"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 printf '%s\n' "$task" > "$tmp/task.md"
 sys="$(cat "$ROLES/$role.md")"
-[[ -n "${TICKETS_DIR:-}" ]] || export TICKETS_DIR="$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null || echo "$cwd")/.tickets"
+[[ -n "${TICKETS_DIR:-}" ]] || TICKETS_DIR="$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null || echo "$cwd")/.tickets"
+export TICKETS_DIR
 export PATH="$HERE:$PATH"
 set +e
 export GIT_PAGER=cat PAGER=cat

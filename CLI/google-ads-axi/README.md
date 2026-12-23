@@ -1,7 +1,8 @@
 # google-ads-axi
 
 A read-only [AXI](https://axi.md) for the **Google Ads API** (v26), built for AI agents and usable by humans. It is
-the agent-first rebuild of [`google-ads-cli`](../google-ads-cli) and keeps its credentials and commands.
+the agent-first rebuild of `google-ads-cli` and keeps its credentials and commands
+([what changed](../../docs/migrating-to-axi.md)).
 
 - **Curated reports**: 39 GAQL reports over accounts, structure (campaigns, ad groups, ads, keywords, budgets,
   bidding strategies, assets, Performance Max asset groups, conversion actions, recommendations), performance
@@ -63,9 +64,23 @@ Shape: `google-ads-axi <command> <customer-id> [<id>…] [--flag value]…`. Set
 customer id. Lists hide REMOVED items unless `--status ALL`. Performance reports default to `--during LAST_30_DAYS`,
 sort by cost and add a `totals` row. The old command names all still exist (`budgets` and `hierarchy` are short
 aliases); unlike `google-ads-cli`, stats reports aggregate over the period by default (add `--segments date` for
-daily rows) and output is TOON instead of JSON.
+daily rows) and output is TOON unless you add `--json`.
 
 `GOOGLE_ADS_API_VERSION` overrides the API version (default `v26`).
+
+### JSON for scripts
+
+`--json` on any report and on `query` prints one JSON document instead of TOON:
+
+```bash
+google-ads-axi search-terms 1234567890 --limit 1000 --json
+# { "customer": …, "period": …, "totals": {…}, "count": 1000, "more": true, "total": 4210, "rows": [ {…} ] }
+```
+
+`rows` is always an array (empty when nothing matched, with the reason in `message`; one item for `campaign`, `ad` and
+the other single-item reports), `count` is its length, `more` is true when rows exist beyond the limit and `total` is
+how many match. Long text is cut as in TOON: add `--full` when a script needs whole values. Errors are
+`{ "error", "code", "help" }` with the same exit codes. `gsc-axi --json` has the same shape, without `total`.
 
 ## Agent skill
 

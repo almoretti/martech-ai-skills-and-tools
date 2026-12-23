@@ -4,6 +4,7 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { AxiError, runAxiCli } from "axi-sdk-js";
+import { jsonOptions, rowsDoc, wantsJson } from "./json.js";
 import { VERSION } from "./version.js";
 
 const BIN = "gsc-axi";
@@ -225,15 +226,15 @@ async function totals(ctx, site, body) {
   return t ? shapeRow([], t) : { clicks: 0, impressions: 0, ctr: "0%", position: 0 };
 }
 
-function hintsFor(where, site, flags, count, limit) {
+function hintsFor(where, site, flags, more, limit) {
   const help = [];
-  if (count >= limit) help.push(`Run \`${BIN} ${where} ${site} --limit ${limit * 4}\` for more rows`);
+  if (more) help.push(`Run \`${BIN} ${where} ${site} --limit ${limit * 4}\` for more rows`);
   if (!flags.filter) help.push(`Narrow with --filter "query contains <text>" or --filter "page contains /blog/"`);
   return help;
 }
 
 async function performance(ctx, where, args, { dims, order = "clicks", extra = {}, describe }) {
-  const valid = { ...COMMON, ...RANGE, ...extra };
+  const valid = { ...COMMON, ...RANGE, json: "boolean", ...extra };
   const { flags, positional } = parseArgs(args, valid, where);
   const siteArg = positional.shift();
   const body = baseBody(flags);
@@ -242,19 +243,22 @@ async function performance(ctx, where, args, { dims, order = "clicks", extra = {
   for (const x of d) if (!DIMENSIONS.includes(x)) throw new AxiError(`unknown dimension \`${x}\``, "VALIDATION_ERROR", [`dimensions: ${DIMENSIONS.join(", ")}`]);
   if (positional.length) throw new AxiError(`unexpected argument: ${positional.join(" ")}`, "VALIDATION_ERROR", [`Run \`${BIN} ${where} --help\``]);
   const site = await resolveSite(ctx, siteArg);
-  const rows = (await analytics(ctx, site, { ...body, dimensions: d }, limit)).map((r) => shapeRow(d, r));
+  // JSON states whether more rows exist, so it asks for one row past the limit; TOON says they may.
+  const got = await analytics(ctx, site, { ...body, dimensions: d }, ctx.json ? limit + 1 : limit);
+  const more = ctx.json ? got.length > limit : got.length >= limit;
+  const rows = got.slice(0, limit).map((r) => shapeRow(d, r));
   if (d[0] !== "date") rows.sort((a, b) => b[flags["order-by"] ?? order] - a[flags["order-by"] ?? order] || 0);
   const out = { site, range: `${body.startDate} to ${body.endDate} (${body.type}, ${body.dataState} data)` };
   if (describe) out.report = describe;
   out.totals = await totals(ctx, site, body);
   if (!rows.length) {
     out.rows = `0 rows for ${site} in this range${flags.filter ? " with these filters" : ""}`;
-    return out;
+    return ctx.json ? rowsDoc(out, "rows", { more }) : out;
   }
-  out.count = rows.length >= limit ? `${rows.length} (limit; more may exist)` : rows.length;
+  out.count = more ? `${rows.length} (limit; more may exist)` : rows.length;
   out.rows = rows;
-  out.help = hintsFor(where, site, flags, rows.length, limit);
-  return out;
+  out.help = hintsFor(where, site, flags, more, limit);
+  return ctx.json ? rowsDoc(out, "rows", { more }) : out;
 }
 
 // ---- derived reports -----------------------------------------------------------------------------------------------
@@ -582,7 +586,7 @@ const OTHER_HELP = {
 function helpFor(name) {
   if (REPORTS[name]) {
     const r = REPORTS[name];
-    return { command: name, description: r.description, usage: `${BIN} ${name} <site>${r.positional ? ` ${r.positional}` : ""} [--flag value]…`, flags: { ...RANGE_HELP, ...(r.extra ? { "--dimensions": `comma list of ${DIMENSIONS.join("|")}`, "--order-by": "clicks|impressions|position (default clicks)" } : {}), "--full": "untruncated" }, examples: [`${BIN} ${name} sc-domain:example.com${r.positional ? (name === "page-queries" ? " https://example.com/pricing" : ' "running shoes"') : ""}`, ...(r.example ? [`${BIN} ${name} sc-domain:example.com ${r.example}`] : [`${BIN} ${name} example.com --days 90`])] };
+    return { command: name, description: r.description, usage: `${BIN} ${name} <site>${r.positional ? ` ${r.positional}` : ""} [--flag value]…`, flags: { ...RANGE_HELP, ...(r.extra ? { "--dimensions": `comma list of ${DIMENSIONS.join("|")}`, "--order-by": "clicks|impressions|position (default clicks)" } : {}), "--full": "untruncated", "--json": "JSON instead of TOON: `rows` (always an array), `count`, `more` (true when more rows exist)" }, examples: [`${BIN} ${name} sc-domain:example.com${r.positional ? (name === "page-queries" ? " https://example.com/pricing" : ' "running shoes"') : ""}`, ...(r.example ? [`${BIN} ${name} sc-domain:example.com ${r.example}`] : [`${BIN} ${name} example.com --days 90`])] };
   }
   if (DERIVED[name]) return { command: name, description: DERIVED[name].description, usage: `${BIN} ${name} <site> [--flag value]…`, flags: { ...DERIVED[name].flags, ...RANGE_HELP }, examples: [`${BIN} ${name} sc-domain:example.com`] };
   return { command: name, ...OTHER_HELP[name] };
@@ -608,13 +612,14 @@ const TOP_HELP = `usage: ${BIN} <command> <site> [args] [--flag value]…      <
 performance: ${Object.keys(REPORTS).join(", ")}
 insights:    ${Object.keys(DERIVED).join(", ")}
 other:       inspect, sites, sitemaps, auth login|status
+json:        --json on the performance commands prints JSON instead of TOON
 writes:      submit-sitemap, delete-sitemap, add-site (need --yes; --dry-run shows the request)
 auth (first match): GSC_SERVICE_ACCOUNT_KEY, GSC_OAUTH_TOKEN, ~/.config/gsc-axi/credentials.json (auth login), Application Default Credentials
 env: GSC_SITE (default property), GSC_CLIENT_ID / GSC_CLIENT_SECRET (OAuth client for auth login)
 `;
 
 export async function main({ argv = process.argv.slice(2), env = process.env, fetchImpl = globalThis.fetch, getToken = googleToken, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), stdout } = {}) {
-  const ctx = { env, fetchImpl, getToken, sleep };
+  const ctx = { env, fetchImpl, getToken, sleep, json: wantsJson(argv) };
   const wrap = (name, fn) => (args) => (args.includes("--help") ? helpFor(name) : fn(args));
   const commands = { auth: (a) => auth(ctx, a), sites: (a) => sites(ctx, a) };
   for (const [name, r] of Object.entries(REPORTS)) commands[name] = wrap(name, (a) => performance(ctx, name, a, { dims: r.dims, extra: r.extra, describe: r.description }));
@@ -622,6 +627,8 @@ export async function main({ argv = process.argv.slice(2), env = process.env, fe
   commands.inspect = wrap("inspect", (a) => inspect(ctx, a));
   commands.sitemaps = wrap("sitemaps", (a) => sitemaps(ctx, a));
   for (const [name, fn] of Object.entries(writes)) commands[name] = wrap(name, (a) => fn(ctx, a));
+  // Shadows axi-sdk-js's own update, which installs whatever npm has under this name; this CLI is not published there.
+  commands.update = () => ({ update: "from the repository, not npm", steps: ["In your clone of martech-ai-skills-and-tools: `git pull`", `Then in CLI/${BIN}: \`npm install\``] });
   await runAxiCli({
     description: "Google Search Console for agents: queries, pages, trends, striking-distance and CTR insights, URL inspection, sitemaps",
     version: VERSION,
@@ -630,5 +637,6 @@ export async function main({ argv = process.argv.slice(2), env = process.env, fe
     topLevelHelp: TOP_HELP,
     home: () => home(ctx),
     commands,
+    ...(ctx.json && jsonOptions(argv, commands)),
   });
 }

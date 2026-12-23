@@ -23,6 +23,21 @@ nine subagents are dispatched as `nah:nah-developer`, `nah:nah-contrarian`, `nah
   dispatch, and when `lavish-axi` is not on PATH; subagents call `tk` by name. ponytail installs with this plugin as a
   dependency in Claude Code; `lavish-axi` and ponytail are optional elsewhere (APPROVAL.md and PROTOCOL "Lean pass" say what runs without them). If auto mode ever blocks `lavish-axi`, the user can add `Bash(lavish-axi:*)` to `permissions.allow`.
 
+## Hosts other than Claude Code
+
+The gates and `.nah/protocol.md` apply unchanged; only the way a role is started differs.
+
+- **Plugin root**: when `CLAUDE_PLUGIN_ROOT` is unset, it is the folder two levels above this file's folder, with
+  symlinks resolved (`cd -P "<this file's folder>/../.." && pwd`); it holds `agents/` and `.claude-plugin/plugin.json`.
+  Write that path wherever these files say `${CLAUDE_PLUGIN_ROOT}`.
+- **Agents**: for `nah:nah-<role>`, start one of the host's own subagents, told to read and follow
+  `agents/nah-<role>.md` under the plugin root, plus the task. The host does not apply that file's frontmatter: set the
+  model `.nah/protocol.md` names, and tell every role without `Write` and `Edit` in `tools:` that it is read-only.
+- **Reviewer**: use the runner `.nah/protocol.md` names when its CLI is there. Otherwise start a read-only subagent on
+  a model from another vendor than the developer's, told to read and follow `roles/code-reviewer.md`.
+- **No other vendor's model available**: tell the user before the review runs, and never report a same-vendor review as
+  a cross-vendor one.
+
 ## Roles and where they run
 
 | Role | Runs as | Model (edit here) |

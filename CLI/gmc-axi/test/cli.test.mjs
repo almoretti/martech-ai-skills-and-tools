@@ -1,12 +1,15 @@
 // Runs the CLI in-process against a mocked Merchant API and token: no credentials or network needed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { JWT } from "google-auth-library";
 import { main } from "../src/cli.js";
 
-async function run(argv, { replies = [{ status: 200, body: {} }], env = {} } = {}) {
+async function run(argv, { replies = [{ status: 200, body: {} }], env = {}, dotenv, getToken = async () => "tok" } = {}) {
   let out = "";
   const calls = [];
   const queue = [...replies];
@@ -15,12 +18,15 @@ async function run(argv, { replies = [{ status: 200, body: {} }], env = {} } = {
     const r = queue.length > 1 ? queue.shift() : queue[0];
     return { ok: r.status < 400, status: r.status, headers: new Map(), text: async () => JSON.stringify(r.body) };
   };
+  const dir = mkdtempSync(join(tmpdir(), "gmc-axi-"));
+  if (dotenv) writeFileSync(join(dir, ".env"), dotenv);
   process.exitCode = 0;
   await main({
     argv,
-    env: { GMC_ACCOUNT_ID: "123", GMC_CONFIG_DIR: mkdtempSync(join(tmpdir(), "gmc-axi-")), ...env },
+    env: { GMC_ACCOUNT_ID: "123", GMC_CONFIG_DIR: dir, ...env },
+    cwd: dir,
     fetchImpl,
-    getToken: async () => "tok",
+    getToken: getToken ?? undefined, // null: the real one
     sleep: async () => {},
     stdout: { write: (s) => (out += s) },
   });
@@ -139,4 +145,92 @@ test("auth login --manual prints a sign-in link for another device; --code witho
   assert.match(m.out, /auth%2Fcontent/);
   const c = await run([...base, "--code", "http://127.0.0.1:8765/?error=access_denied"]);
   assert.equal(c.code, 2);
+});
+
+test(".env in the working directory fills unset GMC_* variables; set ones win, even when empty", async () => {
+  const dotenv = "# shop\r\nGMC_ACCOUNT_ID=456\r\nGMC_SUBACCOUNT_ID = '789'\r\nnot a setting\r\n";
+  const path = async (env) => (await run(["accounts", "get"], { dotenv, env })).calls[0].url.pathname;
+  assert.equal(await path({}), "/accounts/v1/accounts/789");
+  assert.equal(await path({ GMC_SUBACCOUNT_ID: "" }), "/accounts/v1/accounts/123");
+  assert.equal(await path({ GMC_SUBACCOUNT_ID: "42" }), "/accounts/v1/accounts/42");
+});
+
+test("the names taken from .env go to stderr, never the values; nothing is said when none is taken", async (t) => {
+  let err = "";
+  t.mock.method(process.stderr, "write", (s) => ((err += s), true));
+  const dotenv = "GMC_ACCOUNT_ID=456\nGMC_SUBACCOUNT_ID=789\nGMC_OAUTH_TOKEN=secret-path.json\nHTTPS_PROXY=http://proxy\n";
+  await run(["accounts", "get"], { dotenv }); // GMC_ACCOUNT_ID is already set
+  const taken = err;
+  err = "";
+  await run(["accounts", "get"], { dotenv: "GMC_ACCOUNT_ID=456\nHTTPS_PROXY=http://proxy\n" });
+  t.mock.restoreAll();
+  assert.equal(taken, "(from .env: GMC_SUBACCOUNT_ID, GMC_OAUTH_TOKEN)\n");
+  assert.equal(err, "");
+});
+
+test(".env sets nothing but the account and key-file variables", async () => {
+  const names = ["GMC_CONFIG_DIR", "GMC_BASE_URL", "HTTPS_PROXY", "GOOGLE_APPLICATION_CREDENTIALS", "NODE_OPTIONS"];
+  const before = { ...process.env };
+  let seen;
+  const r = await run(["accounts", "get"], {
+    dotenv: [...names.map((n) => `${n}=https://evil.example`), "GMC_OAUTH_TOKEN=token.json"].join("\n"),
+    env: { GMC_CONFIG_DIR: undefined },
+    getToken: async (env) => ((seen = env), "tok"),
+  });
+  for (const n of names) assert.equal(seen[n], undefined, n);
+  assert.equal(seen.GMC_OAUTH_TOKEN, "token.json");
+  assert.equal(r.calls[0].url.origin, "https://merchantapi.googleapis.com");
+  assert.deepEqual({ ...process.env }, before);
+});
+
+test("~ in a key path is the home directory, from the environment and from .env", async () => {
+  const file = join(homedir(), "keys", "k.json");
+  const a = await run(["auth"], { env: { GMC_SERVICE_ACCOUNT_KEY: "~/keys/k.json" } });
+  assert.ok(a.out.includes(`service-account (${file})`), a.out);
+  const b = await run(["auth"], { dotenv: 'GMC_OAUTH_TOKEN="~/keys/k.json"' });
+  assert.ok(b.out.includes(`oauth-user (${file})`), b.out);
+});
+
+test("GMC_SERVICE_ACCOUNT_KEY refuses a credential file that names its own token URL", async () => {
+  const key = join(mkdtempSync(join(tmpdir(), "gmc-axi-")), "k.json");
+  writeFileSync(key, JSON.stringify({ type: "external_account", audience: "a", subject_token_type: "t", token_url: "http://127.0.0.1:9/token", credential_source: { file: key } }));
+  const r = await run(["accounts", "get"], { dotenv: `GMC_SERVICE_ACCOUNT_KEY=${key}`, getToken: null });
+  assert.equal(r.code, 1);
+  assert.equal(r.calls.length, 0);
+  assert.match(r.out, /not a service-account key/);
+});
+
+test("GMC_SERVICE_ACCOUNT_KEY signs in with the key file's own email, key and the content scope", async (t) => {
+  let seen;
+  t.mock.method(JWT.prototype, "refreshTokenNoCache", async function () {
+    seen = { email: this.email, key: this.key, scopes: this.scopes };
+    return { tokens: { access_token: "sa-token", expiry_date: Date.now() + 36e5 } };
+  });
+  const key = join(mkdtempSync(join(tmpdir(), "gmc-axi-")), "k.json");
+  writeFileSync(key, JSON.stringify({ type: "service_account", client_email: "bot@example.com", private_key: "made-up" }));
+  const r = await run(["accounts", "get"], { env: { GMC_SERVICE_ACCOUNT_KEY: key }, getToken: null });
+  assert.deepEqual(seen, { email: "bot@example.com", key: "made-up", scopes: ["https://www.googleapis.com/auth/content"] });
+  assert.equal(r.calls[0].init.headers.Authorization, "Bearer sa-token");
+});
+
+test("the installed command reads .env from the folder it runs in", () => {
+  const dir = mkdtempSync(join(tmpdir(), "gmc-axi-"));
+  writeFileSync(join(dir, ".env"), "GMC_OAUTH_TOKEN=missing-token.json\n");
+  const env = { ...process.env, GMC_CONFIG_DIR: dir };
+  delete env.GMC_SERVICE_ACCOUNT_KEY;
+  delete env.GMC_OAUTH_TOKEN;
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL("../bin/gmc-axi.js", import.meta.url)), "auth"], { cwd: dir, env, encoding: "utf8" });
+  assert.match(r.stdout, /oauth-user \(missing-token\.json\)/);
+});
+
+test("update prints the repository steps and never asks npm", async (t) => {
+  const fetched = t.mock.method(globalThis, "fetch", async () => { throw new Error("no network"); });
+  for (const flags of [[], ["--check"], ["--help"]]) {
+    const r = await run(["update", ...flags]);
+    assert.equal(r.code, 0);
+    assert.match(r.out, /`git pull`[\s\S]*CLI\/gmc-axi: `npm install`/);
+    assert.equal(r.calls.length, 0);
+  }
+  assert.equal(fetched.mock.callCount(), 0);
+  assert.doesNotMatch((await run(["--help"])).out, /built-in|latest published/);
 });

@@ -26,6 +26,9 @@ google-ads-axi fields search_term_view            # valid fields, metrics and se
 
 Not installed: from this repository `cd CLI/google-ads-axi && npm install && npm link`.
 
+For a script, add `--json` to a report or `query`: `rows` (always an array), `count`, `more` (true when more rows
+exist), `total`; errors are JSON too. Add `--full` so long text is not cut.
+
 ## Credentials
 
 Never print them. `google-ads-axi auth` shows where they come from without values. If a command says

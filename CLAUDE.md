@@ -1,10 +1,11 @@
 # MartechAITools — martech skills & CLIs for AI agents
 
 A personal, vendor-neutral collection of marketing-technology tooling for AI agents (and humans).
-Two kinds of tool live here, one per subfolder:
+Three kinds of tool live here, one per subfolder:
 
 - **`skills/`** — Claude skills (self-contained instruction packages: `SKILL.md` + bundled scripts/references/assets).
-- **`CLI/`** — standalone command-line tools (read-only ad-platform / merchant clients), each installable on its own.
+- **`plugins/`** — standalone Claude Code plugins (`nah`, a ticket-driven build loop).
+- **`CLI/`** — standalone command-line tools (ad-platform, merchant, search and analytics clients), each installable on its own.
 
 Everything here is generic and personal — no employer-specific accounts, secrets, or branding.
 Credentials are always supplied at runtime (env vars / local credential files), never committed.
@@ -27,22 +28,42 @@ and ad-measurement work.
   "no tracking"; tag every claim Confirmed / Inferred / Assumed with its evidence.
 - **Entry point:** `skills/martech-teardown/SKILL.md`.
 
+### `paid-organic-overlap`
+Join Google Ads search terms with Search Console queries to find searches a site buys and already ranks for.
+- **Requires:** `google-ads-axi` and `gsc-axi` from this repository, both signed in (the npm package named `gsc-axi`
+  is an unrelated project).
+- **How it works:** `scripts/overlap.mjs` (no dependencies) checks both CLIs, reads the same dates from each through
+  `--json`, joins on the normalised query and prints four groups by organic position.
+- **Principle:** overlap is a candidate for a test, not proof that ads can go.
+- **Entry point:** `skills/paid-organic-overlap/SKILL.md`; tests in `test/` (`npm test`).
+
+---
+
+## plugins/
+
+### `nah`
+Not Another Harness: a ticket-driven build loop with cross-vendor code review. An architect session splits
+approved work into `tk` tickets, a developer subagent implements them one at a time, and a model from another
+vendor reviews the result. Roles and models are set per repository in `.nah/protocol.md`.
+- **Install:** `/plugin install nah@martech-ai` (after adding the marketplace, see the notes below).
+- **Entry point:** `plugins/nah/skills/nah/SKILL.md`.
+
 ---
 
 ## CLI/
 
-Read-only clients that pull data from ad / merchant platforms as JSON — built for AI agents, each
-with a bundled skill under its own `skills/` folder. All authenticate at runtime; none carries secrets.
+Clients that pull data from ad / merchant / search platforms as TOON (`google-ads-axi` and `gsc-axi` also as `--json`) —
+built for AI agents, each with a bundled skill under its own `skills/` folder. Read-only except `gmc-axi`, whose writes
+need `--yes`. All authenticate at runtime; none carries secrets. `docs/migrating-to-axi.md` maps the commands of the
+removed `google-ads-cli`, `microsoft-ads-cli` and `gmc-cli`.
 
 | CLI | Platform | Stack | Auth |
 |---|---|---|---|
-| `google-ads-cli` (deprecated) | Google Ads API | Node ESM + commander (TS) | OAuth2 + developer token (env or `~/.config/google-ads-cli/credentials.json`) |
-| `microsoft-ads-cli` (deprecated) | Microsoft Advertising (Bing Ads) REST v13 | Node ESM + commander (TS) | `auth login` browser OAuth2 (Google or Entra) with token refresh |
-| `gmc-cli` (deprecated) | Google Merchant Center (Merchant API) | Python + `pyproject.toml` | Google OAuth (application-default / service account) |
-| `google-ads-axi` | Google Ads API: 39 GAQL reports, raw GAQL, field metadata | Node ESM + `axi-sdk-js` (AXI, TOON output) | as `google-ads-cli`, plus refresh-token env vars |
-| `microsoft-ads-axi` | Microsoft Advertising REST v13, 48 report types (from the Reporting WSDL) | Node ESM + `axi-sdk-js` (AXI, TOON output) | as `microsoft-ads-cli` (same credentials file) |
-| `gmc-axi` | Google Merchant API v1, 130 methods (from the discovery docs), guarded writes | Node ESM + `axi-sdk-js` (AXI, TOON output) | as `gmc-cli` (same credentials file), service account, ADC |
+| `google-ads-axi` | Google Ads API: 39 GAQL reports, raw GAQL, field metadata | Node ESM + `axi-sdk-js` (AXI, TOON output) | OAuth2 + developer token (env, or `~/.config/google-ads-cli/credentials.json`) |
+| `microsoft-ads-axi` | Microsoft Advertising REST v13, 48 report types (from the Reporting WSDL) | Node ESM + `axi-sdk-js` (AXI, TOON output) | `auth login` browser OAuth2 (Google or Entra) with token refresh (`~/.config/microsoft-ads-cli/credentials.json`) |
+| `gmc-axi` | Google Merchant API v1, 130 methods (from the discovery docs), guarded writes | Node ESM + `axi-sdk-js` (AXI, TOON output) | Google OAuth (login saved in `~/.config/gmc-cli/credentials.json`, service account, ADC) |
 | `gsc-axi` | Google Search Console: performance reports, derived SEO insights, URL Inspection, sitemaps | Node ESM + `axi-sdk-js` (AXI, TOON output) | Google OAuth (login, service account, ADC) |
+| `ga4-axi` | Google Analytics 4, read-only: ready-made and custom reports, compare, realtime, field search, property settings | Node ESM + `axi-sdk-js` (AXI, TOON output) | Google OAuth (login, service account, ADC) |
 | `ahrefs-axi` | Ahrefs API v3, every read endpoint (generated from the OpenAPI spec) | Node ESM + `axi-sdk-js` (AXI, TOON output) | `AHREFS_API_KEY` env |
 
 Each is a **standard CLI** — no proxy/gateway/broker layer. Build/run per its own README
@@ -55,12 +76,12 @@ excluded from this copy — install deps fresh (`npm i` / `pnpm i` / `uv`/`pip`)
 
 These tools are derivative works / were inspired by open-source projects — credit where due:
 
-- **`google-ads-cli`** — derivative of **[google-ads-open-cli](https://github.com/Bin-Huang/google-ads-open-cli)**
-  by Benn Huang, Apache-2.0. See `CLI/google-ads-cli/NOTICE`.
-- **`microsoft-ads-cli`** — rebuild of **[microsoft-ads-cli](https://github.com/Bin-Huang/microsoft-ads-cli)**
-  by Benn Huang, Apache-2.0. See `CLI/microsoft-ads-cli/NOTICE`.
-- **`gmc-cli`** — endpoint conventions mapped out by studying **[kiwoongeom/gmc-mcp](https://github.com/kiwoongeom/gmc-mcp)** (MIT).
-- **`google-ads-axi`**, **`microsoft-ads-axi`**, **`gmc-axi`** — AXI rebuilds of the CLIs above; they keep those credits and licences (Apache-2.0 for the two ads CLIs). See each tool's `NOTICE`.
+- **`google-ads-axi`** — AXI rebuild of `google-ads-cli`, a derivative of **[google-ads-open-cli](https://github.com/Bin-Huang/google-ads-open-cli)**
+  by Benn Huang, Apache-2.0. See `CLI/google-ads-axi/NOTICE`.
+- **`microsoft-ads-axi`** — AXI rebuild of this repository's former `microsoft-ads-cli`, itself a rebuild of **[microsoft-ads-cli](https://github.com/Bin-Huang/microsoft-ads-cli)**
+  by Benn Huang, Apache-2.0. See `CLI/microsoft-ads-axi/NOTICE`.
+- **`gmc-axi`** — AXI rebuild of `gmc-cli`, whose endpoint conventions were mapped out by studying
+  **[kiwoongeom/gmc-mcp](https://github.com/kiwoongeom/gmc-mcp)** (MIT, no code copied). See `CLI/gmc-axi/NOTICE`.
 - **`ahrefs-axi`** — inspired by **[gxbvc/ahrefs-cli](https://github.com/gxbvc/ahrefs-cli)** (no licence, so no code copied; its command names live on as aliases); built on **[axi-sdk-js](https://github.com/kunchenguid/axi)** (MIT). See `CLI/ahrefs-axi/NOTICE`.
 
 Upstream licenses are retained in each tool's `LICENSE`/`NOTICE`.
@@ -71,9 +92,11 @@ Upstream licenses are retained in each tool's `LICENSE`/`NOTICE`.
 - Each subfolder is its own self-contained tool — read its `SKILL.md` / `README.md` before changing it.
 - Keep everything **generic**: no employer accounts, IDs, tokens, or branding. Credentials stay at runtime.
 - When adding a tool that derives from OSS, add its attribution to the tool's `NOTICE` **and** the list above.
-- New skills go in `skills/<name>/`; new CLIs go in `CLI/<name>/`.
-- The repo is a **Claude Code plugin marketplace**: `.claude-plugin/marketplace.json` is *generated*
-  from every `SKILL.md` present. After adding/renaming/removing a skill, run
+- A skill for one CLI ships with it under `CLI/<name>/skills/` and is not in the marketplace. The exception: a skill
+  spanning several CLIs goes in `skills/` and is bundled, when its `SKILL.md` declares them as requirements.
+- New skills go in `skills/<name>/`; new CLIs go in `CLI/<name>/`; standalone plugins go in `plugins/<name>/`.
+- The repo is a **Claude Code plugin marketplace**: `.claude-plugin/` is *generated* from the
+  skills under `skills/` and the plugins under `plugins/`. After adding/renaming/removing either, run
   `node scripts/build-marketplace.mjs` and commit — the `marketplace-in-sync` GitHub Action fails if
   it drifts. Install flow: `/plugin marketplace add almoretti/martech-ai-skills-and-tools` →
-  `/plugin install <skill>@martech-ai-skills-and-tools`.
+  `/plugin install martech-ai-skills@martech-ai` and/or `/plugin install nah@martech-ai`.

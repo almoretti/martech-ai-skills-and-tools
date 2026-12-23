@@ -1,7 +1,8 @@
 # gmc-axi
 
 An [AXI](https://axi.md) for the **Google Merchant API v1**, built for AI agents and usable by humans. It succeeds
-[`gmc-cli`](../gmc-cli) (Python), keeping its auth sources, credential file and live-verified report queries.
+`gmc-cli` (Python), keeping its auth sources, credential file and live-verified report queries
+([what changed](../../docs/migrating-to-axi.md)).
 
 - **Every method**: 130 methods (59 read, 71 write) across 44 resources and all 13 Merchant sub-APIs (accounts,
   products, data sources, reports, promotions, inventories, issue resolution, local feeds partnership,
@@ -26,7 +27,7 @@ First match wins:
 
 1. `GMC_SERVICE_ACCOUNT_KEY`: path to a service-account JSON key (add the service account as a Merchant Center user).
 2. `GMC_OAUTH_TOKEN`: path to an authorized-user JSON (`client_id`, `client_secret`, `refresh_token`).
-3. `~/.config/gmc-cli/credentials.json`, written by `gmc-axi auth login` (the same file gmc-cli uses).
+3. `~/.config/gmc-cli/credentials.json`, written by `gmc-axi auth login` (the file gmc-cli used).
 4. Application Default Credentials (`gcloud auth application-default login --scopes=https://www.googleapis.com/auth/content`).
 
 ```bash
@@ -40,6 +41,11 @@ device; after signing in, the page fails to load `127.0.0.1` (expected). Run the
 `--code "<the URL from the address bar>"` instead of `--manual` to finish.
 
 The merchant ID comes from `--merchant-id`, `GMC_SUBACCOUNT_ID`, `GMC_ACCOUNT_ID` or the saved login.
+
+A `.env` file in the working directory may set `GMC_ACCOUNT_ID`, `GMC_SUBACCOUNT_ID`, `GMC_SERVICE_ACCOUNT_KEY` and
+`GMC_OAUTH_TOKEN`; every other line is ignored, and a variable that is already set wins over the same name in the file.
+The names taken from the file are printed to stderr, never their values.
+A leading `~` in the two key paths is your home directory.
 
 ## Use
 

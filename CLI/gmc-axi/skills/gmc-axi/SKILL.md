@@ -31,9 +31,9 @@ Not installed: from this repository `cd CLI/gmc-axi && npm install && npm link`.
 
 The account in every path comes from `--merchant-id`, `GMC_SUBACCOUNT_ID`, `GMC_ACCOUNT_ID` or the saved login.
 Auth, first match: `GMC_SERVICE_ACCOUNT_KEY` (service-account JSON), `GMC_OAUTH_TOKEN`, the file
-`gmc-axi auth login` saves (`~/.config/gmc-cli/credentials.json`, shared with gmc-cli), Application Default
-Credentials. When the home view shows an auth error, give the user its fix; `auth login` opens a browser, so the
-user runs it.
+`gmc-axi auth login` saves (`~/.config/gmc-cli/credentials.json`, the file gmc-cli used), Application Default
+Credentials. A `.env` in the working directory may set the four `GMC_*` variables named here.
+When the home view shows an auth error, give the user its fix; `auth login` opens a browser, so the user runs it.
 
 A new GCP project must be registered once with the merchant account: `gmc-axi developer-registration register-gcp --yes`
 (an error saying so names this command).

@@ -21,7 +21,7 @@ ahrefs-axi referring-domains ahrefs.com      # short alias for site-explorer ref
 ahrefs-axi keyword-overview "running shoes" --country gb
 ```
 
-Not installed: `npm install -g ahrefs-axi`, or from this repository `cd CLI/ahrefs-axi && npm install && npm link`.
+Not installed: from this repository `cd CLI/ahrefs-axi && npm install && npm link`.
 
 ## Key
 

@@ -2,6 +2,7 @@
 // field metadata (`fields`), accounts and auth. Shape: google-ads-axi <command> <customer-id> [<id>…] [--flag value]…
 import { AxiError, runAxiCli } from "axi-sdk-js";
 import { describeAuth, loadCredentials, login, MISSING_HELP, credentialsPath } from "./auth.js";
+import { jsonOptions, rowsDoc, wantsJson } from "./json.js";
 import { ALIASES, METRIC_ORDER, REPORTS } from "./reports.js";
 import { VERSION } from "./version.js";
 
@@ -23,10 +24,11 @@ const COMMON_FLAGS = {
   where: "extra GAQL condition, ANDed, e.g. \"campaign.name LIKE '%brand%'\"",
   "order-by": "GAQL ORDER BY, e.g. \"metrics.clicks DESC\"",
   full: "show long text untruncated",
+  json: "print JSON instead of TOON: `rows` (always an array), `count`, `more` (true when more rows exist), `total`",
   "dry-run": "print the GAQL request without sending it (no credentials needed)",
   credentials: "credentials JSON file (default ~/.config/google-ads-cli/credentials.json)",
 };
-const BOOL = new Set(["full", "dry-run", "details", "no-browser", "manual"]);
+const BOOL = new Set(["full", "json", "dry-run", "details", "no-browser", "manual"]);
 
 const today = () => new Date().toISOString().slice(0, 10);
 const daysAgo = (n, from = new Date()) => new Date(from.getTime() - n * 864e5).toISOString().slice(0, 10);
@@ -296,11 +298,12 @@ function rerun(argv, set) {
   return `${BIN} ${out.map((a) => (/[\s'"%]/.test(a) ? JSON.stringify(a) : a)).join(" ")}`;
 }
 
-function finish(out, { full, help }) {
+// `json` (--json only): { key, more, total } for rowsDoc.
+function finish(out, { full, help, json }) {
   const shown = truncate(out, full);
   if (!full && JSON.stringify(shown).includes("(truncated,")) help.push("Add --full to see long text untruncated");
   if (help.length) shown.help = help.slice(0, 4);
-  return shown;
+  return json ? rowsDoc(shown, json.key, json) : shown;
 }
 
 // ---- report runner -------------------------------------------------------------------------------------------------
@@ -337,6 +340,7 @@ async function runReport(name, def, args, ctx) {
   const shaped = rows.map((r) => flatten(r, cols));
   if (def.geoNames && shaped.length) await geoNames(ctx, cid, shaped, cols.find((c) => c.field === def.geoNames)?.key);
   const listKey = name.replace(/-/g, "_");
+  const json = ctx.json && { key: listKey, more: total > shaped.length, total };
   const help = [];
   const next = (def.next ?? []).map((n) => `Run \`${BIN} ${n.replace("{cid}", cid)}\``);
 
@@ -348,7 +352,7 @@ async function runReport(name, def, args, ctx) {
     }
     const out = { [listKey]: shaped[0] };
     if (cols.some((c) => c.micros)) out.money = MONEY_NOTE;
-    return finish(out, { full: flags.full, help: next });
+    return finish(out, { full: flags.full, help: next, json });
   }
 
   const out = { customer: cid };
@@ -366,7 +370,7 @@ async function runReport(name, def, args, ctx) {
     help.push(...next.slice(0, 2));
   }
   if (shaped.length && cols.some((c) => c.micros)) out.money = MONEY_NOTE;
-  return finish(out, { full: flags.full, help });
+  return finish(out, { full: flags.full, help, json });
 }
 
 function reportHelp(name, def) {
@@ -435,7 +439,7 @@ async function customersCommand(args, ctx) {
   return { count: ids.length > 50 ? `50 of ${ids.length} total` : ids.length, customers: rows, help: [`Run \`${BIN} campaigns <id>\``, `Run \`${BIN} account-hierarchy <manager-id>\` to see a manager's sub-accounts`] };
 }
 
-const QUERY_FLAGS = { limit: `max rows when the GAQL has no LIMIT (default ${QUERY_LIMIT}; added to the query)`, full: COMMON_FLAGS.full, "dry-run": COMMON_FLAGS["dry-run"], credentials: COMMON_FLAGS.credentials };
+const QUERY_FLAGS = { limit: `max rows when the GAQL has no LIMIT (default ${QUERY_LIMIT}; added to the query)`, full: COMMON_FLAGS.full, json: COMMON_FLAGS.json, "dry-run": COMMON_FLAGS["dry-run"], credentials: COMMON_FLAGS.credentials };
 
 async function queryCommand(args, ctx) {
   if (args.includes("--help")) {
@@ -479,7 +483,7 @@ async function queryCommand(args, ctx) {
     if (total > shaped.length) help.push(lm ? `Raise the LIMIT in the GAQL (${total} rows match)` : `Run \`${rerun(ctx.argv, { limit: Math.min(total, limit * 5) })}\` for more rows`);
   }
   if (!lm) out.limit = `LIMIT ${limit} added`;
-  return finish(out, { full: flags.full, help });
+  return finish(out, { full: flags.full, help, json: ctx.json && { key: "rows", more: total > shaped.length, total } });
 }
 
 const FIELDS_FLAGS = { limit: "max attribute rows (default 300)", full: COMMON_FLAGS.full, credentials: COMMON_FLAGS.credentials };
@@ -610,13 +614,13 @@ history:     ${groups.history.join(", ")}
 gaql:        query <customer-id> "<GAQL>", fields <resource|field>
 auth:        auth [status], auth login
 aliases:     ${Object.entries(ALIASES).map(([a, t]) => `${a}=${t}`).join(", ")}
-report flags: --limit, --fields (+a,b appends), --where, --order-by, --status, --full, --dry-run, --credentials
+report flags: --limit, --fields (+a,b appends), --where, --order-by, --status, --full, --json, --dry-run, --credentials
 env: GOOGLE_ADS_DEVELOPER_TOKEN, GOOGLE_ADS_REFRESH_TOKEN/CLIENT_ID/CLIENT_SECRET or GOOGLE_ADS_ACCESS_TOKEN,
      GOOGLE_ADS_LOGIN_CUSTOMER_ID, GOOGLE_ADS_CUSTOMER_ID (default account), GOOGLE_ADS_CREDENTIALS, GOOGLE_ADS_API_VERSION
 `;
 
 export async function main({ argv = process.argv.slice(2), env = process.env, fetchImpl = globalThis.fetch, stdout } = {}) {
-  const base = { env, fetchImpl, argv, cache: {} };
+  const base = { env, fetchImpl, argv, cache: {}, json: wantsJson(argv) };
   const commands = {
     customers: (args) => customersCommand(args, base),
     query: (args) => queryCommand(args, base),
@@ -625,6 +629,8 @@ export async function main({ argv = process.argv.slice(2), env = process.env, fe
   };
   for (const [name, def] of Object.entries(REPORTS)) commands[name] = (args) => runReport(name, def, args, base);
   for (const [alias, target] of Object.entries(ALIASES)) commands[alias] = (args) => runReport(target, REPORTS[target], args, base);
+  // Shadows axi-sdk-js's own update, which installs whatever npm has under this name; this CLI is not published there.
+  commands.update = () => ({ update: "from the repository, not npm", steps: ["In your clone of martech-ai-skills-and-tools: `git pull`", `Then in CLI/${BIN}: \`npm install\``] });
   await runAxiCli({
     description: "Read-only Google Ads API for agents: campaigns, ads, keywords, search terms, conversions, GAQL",
     version: VERSION,
@@ -633,5 +639,6 @@ export async function main({ argv = process.argv.slice(2), env = process.env, fe
     topLevelHelp: TOP_HELP,
     home: () => home(base),
     commands,
+    ...(base.json && jsonOptions(argv, commands)),
   });
 }

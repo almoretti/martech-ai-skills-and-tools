@@ -22,13 +22,14 @@
         "skills"
       ],
       "skills": [
-        "./skills/martech-teardown"
+        "./skills/martech-teardown",
+        "./skills/paid-organic-overlap"
       ]
     },
     {
       "name": "nah",
       "source": "./plugins/nah",
-      "description": "NAH, Not Another Harness: ticket-driven build loop with cross-vendor code review (architect session, tk tickets, one-ticket-at-a-time developer subagent, GPT reviewer via pi)."
+      "description": "NAH, Not Another Harness: ticket-driven build loop with cross-vendor code review (architect session, tk tickets, one-ticket-at-a-time developer subagent, reviewer from another vendor through Codex, pi or any agent CLI, set per repository in .nah/protocol.md)."
     }
   ],
   "allowCrossMarketplaceDependenciesOn": [

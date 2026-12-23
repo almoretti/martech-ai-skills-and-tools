@@ -51,6 +51,9 @@
 # The one prompt the script answers: at start only, Claude Code's folder-trust dialog for the worktree that start has
 # just created and checked the pane is in, by sending Down and Enter ("Yes, I trust this folder"). Every other dialog,
 # trust or permission prompt is left to the user: prompt stops and prints what is on screen.
+# Deliberate below: "a= b=" clears variables (SC1007), the state files are sourced (SC1090), and "~" is left for the
+# other machine to expand (SC2088).
+# shellcheck disable=SC1007,SC1090,SC2088
 set -euo pipefail
 export MSYS_NO_PATHCONV=1   # Git Bash on Windows would rewrite the remote's /Users/... paths
 STATE="${NAH_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/nah}/remote"
@@ -231,8 +234,8 @@ status_one() (
   hb=none mt=null ck=null ready=false new=false ph=false
   if [[ $rc == 0 ]]; then
     hb=present mt=$(head -1 "$tmp"); ck=$(tail -n +2 "$tmp" | cksum | cut -d' ' -f1)
-    tail -n +2 "$tmp" | tail -n 1 | grep -q '^HANDBACK-READY' && ready=true
-    [[ -n "$PLACEHOLDER" ]] && tail -n +2 "$tmp" | grep -qF -- "$PLACEHOLDER" && ph=true
+    grep -q '^HANDBACK-READY' <<<"$(tail -n +2 "$tmp" | tail -n 1)" && ready=true
+    [[ -n "$PLACEHOLDER" ]] && grep -qF -- "$PLACEHOLDER" <<<"$(tail -n +2 "$tmp")" && ph=true
     if [[ "$ck" != "${SEEN:-}" ]]; then
       new=true   # only the plain form marks it seen: --json is for scripts and must not hide it from the next look
       [[ -n "$JSON" ]] || { sed -i.bak '/^SEEN=/d' "$f" && rm -f "$f.bak"; echo "SEEN=$ck" >> "$f"; }
@@ -246,7 +249,7 @@ status_one() (
   else
     case $hb in
       present) line="HANDBACK.md $(fmt_time "$mt") cksum $ck$([[ $ready == true ]] && echo " READY")$([[ $new == true ]] && echo " NEW since last status")$([[ $ph == true ]] && echo " placeholder left")";;
-      none) line="no HANDBACK.md yet"; [[ $st == done ]] && line="no HANDBACK.md: done, no hand-back";;
+      none) line="no HANDBACK.md yet"; [[ $st == "done" ]] && line="no HANDBACK.md: done, no hand-back";;
       *) line="HANDBACK.md unknown: $SSHH unreachable";;
     esac
     [[ $ready == true && $st == working ]] && line=${line/ READY/ READY but agent still working: do not take in}
