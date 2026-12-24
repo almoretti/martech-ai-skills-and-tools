@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { AxiError } from "axi-sdk-js";
 import { BIN, noMore, parseArgs, takeContainer, usage } from "./args.js";
 import { usersOf } from "./audit.js";
-import { changedFields, fieldChanges } from "./compare.js";
-import { checkConfirmed, checkFingerprint, checkInput, DRY_RUN, dryRunHelp, fingerprintOf, WRITE_FLAGS } from "./confirm.js";
+import { fieldChanges } from "./compare.js";
+import { checkConfirmed, checkFingerprint, checkInput, checkStored, DRY_RUN, dryRunHelp, fingerprintOf, WRITE_FLAGS } from "./confirm.js";
 import { indexContainer } from "./container.js";
 import { request, requestAll } from "./http.js";
 import { FULL_WARNING } from "./output.js";
@@ -79,9 +79,9 @@ const IDENTITY = ["accountId", "containerId", "workspaceId", "path", "fingerprin
 
 // ---- tags, triggers and variables ----------------------------------------------------------------------------------
 
-const CHANGE = { yes: "boolean", fingerprint: "string" };
 const INPUT = { body: "string", param: "strings" };
-const VERBS = { create: INPUT, update: { ...INPUT, ...CHANGE }, delete: { ...CHANGE, force: "boolean" }, revert: { ...CHANGE, force: "boolean" }, pause: CHANGE, unpause: CHANGE };
+const FORCE = { force: "boolean" };
+const VERBS = { create: INPUT, update: INPUT, delete: FORCE, revert: FORCE, pause: {}, unpause: {} };
 export const isVerb = (word) => Object.hasOwn(VERBS, word ?? "");
 
 async function find(ctx, draft, { item, idKey, verb, wanted }) {
@@ -121,7 +121,7 @@ export async function writeItem(ctx, item, [verb, ...rest]) {
     for (const key of [...IDENTITY, idKey]) delete body[key];
   }
   if (verb === "update" && !Object.keys(body).length && !params.length) throw usage(`\`${where}\` needs --param key=value or --body`);
-  checkConfirmed(ctx, flags, where, { fingerprint: verb !== "create" });
+  checkConfirmed(ctx, flags, where);
 
   const draft = await openWorkspace(ctx, container, flags.workspace);
   const found = await find(ctx, draft, { item, idKey, verb, wanted });
@@ -134,13 +134,17 @@ export async function writeItem(ctx, item, [verb, ...rest]) {
   }
   if (verb === "pause" || verb === "unpause") after = { ...current, paused: verb === "pause" };
   ctx.redactor.learn(after ?? {}); // an error of Google's may quote it
-  if (current) checkFingerprint(flags, current);
+  const list = `${draft.path}/${LISTS[item][0]}`;
+  const path = current && `${list}/${current[idKey]}`;
+  const fingerprintFor = (now) => fingerprintOf(where, path ?? list, now, after);
+  const fingerprint = fingerprintFor(current);
 
   const view = { ...draft.head, item, id: current?.[idKey], name: (after ?? current).name };
   const warning = flags.full ? { warning: FULL_WARNING } : {};
   const fields = fieldChanges(from, to, before, after);
   const done = (more) => ({ full: flags.full, view: { ...view, ...warning, ...more } });
   if ((verb === "update" || /pause$/.test(verb)) && !fields.paths.length) return done({ result: "it is so already: nothing to change, nothing was sent" });
+  checkFingerprint(flags, (current ?? after).name, fingerprint);
 
   // It goes away: deleted, or added in this draft and reverted.
   let users = [];
@@ -153,38 +157,35 @@ export async function writeItem(ctx, item, [verb, ...rest]) {
     return done({
       result: DRY_RUN,
       would: verb,
-      fingerprint: current && fingerprintOf(current),
+      fingerprint,
       ...(verb === "revert" ? { note: LATEST_NOTE } : {}),
       flagged: risks(to, item, before, after),
       ...(before && !after ? { referred_to_by: users.length ? users : "nothing in this draft" } : {}),
       fields,
-      help: [...needsForce, ...dryRunHelp(ctx, current), ...(flags.full ? [] : ["Add --full for whole values and code"])],
+      help: [...needsForce, ...dryRunHelp(ctx, fingerprint), ...(flags.full ? [] : ["Add --full for whole values and code"])],
     });
   }
   if (users.length && !flags.force) throw new AxiError(`${item} \`${current.name}\` is in use: nothing was sent`, "IN_USE", [...needsForce, ...users.map((u) => `${u.item} ${u.id}: ${u.name}`)]);
 
-  const list = `${draft.path}/${LISTS[item][0]}`;
-  const path = current && `${list}/${current[idKey]}`;
   const help = [`Run \`${BIN} status ${container} --workspace ${draft.workspace.workspaceId}\` for the whole draft`, "Not live until a person publishes the draft in Tag Manager"];
   if (verb === "delete") {
-    checkFingerprint(flags, await request(ctx, path)); // Google takes no fingerprint here: compared as late as possible
+    checkFingerprint(flags, current.name, fingerprintFor(await request(ctx, path))); // Google takes no fingerprint here: compared as late as possible
     await request(ctx, path, {}, { method: "DELETE" });
     return done({ result: `${item} deleted from the draft`, help });
   }
   if (verb === "revert") {
     const { [item]: stored } = await request(ctx, `${path}:revert`, { fingerprint: current.fingerprint }, { method: "POST" });
     if (!stored?.[idKey] && !found.added) throw new AxiError(`Tag Manager did not confirm the ${item}: it may or may not have been reverted`, "OUTCOME_UNKNOWN", help);
+    if (stored) checkStored(item, after ?? {}, stored, { help: ["The draft's own base may be older than the newest saved version, which the dry-run showed", ...help] });
     return done({ result: stored ? `${item} reverted to the version this draft is based on` : `${item} reverted: that version has none, so it is no longer in the draft`, fields: fieldChanges(from, to, before, stored), help });
   }
   const stored = await request(ctx, path ?? list, { fingerprint: current?.fingerprint }, { method: current ? "PUT" : "POST", body: after });
   if (!stored[idKey]) throw new AxiError(`Tag Manager did not confirm the ${item}: it may or may not have been saved`, "OUTCOME_UNKNOWN", help);
-  // Google fills in fields a new item was not given
-  const differs = changedFields(after, stored).filter((d) => current || d.from).map((d) => d.field);
+  checkStored(`${item} ${stored[idKey]}`, after, stored, { added: !current, help });
   return done({
     id: stored[idKey],
     name: stored.name,
-    result: differs.length ? "saved in the draft, but not as asked: see `differs`" : `${item} ${verb}d in the draft`,
-    ...(differs.length ? { differs } : {}),
+    result: `${item} ${verb}d in the draft`,
     flagged: risks(to, item, before, stored),
     fields: fieldChanges(from, to, before, stored),
     help,
@@ -203,7 +204,7 @@ export async function builtins(ctx, args) {
   needWorkspace(flags, where);
   if (enable) {
     if (!types.length || !types.every((t) => /^[a-z]\w*$/i.test(t))) throw usage("builtins enable needs one or more types, such as pageUrl or clickText", ["They are the API's names: Page URL is pageUrl"]);
-    checkConfirmed(ctx, flags, where, { fingerprint: false });
+    checkConfirmed(ctx, flags, where);
   }
   const { head, path } = await openWorkspace(ctx, container, flags.workspace);
   const rows = (await requestAll(ctx, `${path}/built_in_variables`, "builtInVariable")).map((b) => ({ type: b.type, name: b.name }));
@@ -212,7 +213,9 @@ export async function builtins(ctx, args) {
   const already = types.filter((t) => rows.some((r) => r.type === t));
   const type = types.filter((t) => !already.includes(t));
   if (!type.length) return { view: { ...head, result: "all enabled already: nothing was sent", already } };
-  if (flags["dry-run"]) return { view: { ...head, result: DRY_RUN, before: rows.map((r) => r.type), after: [...rows.map((r) => r.type), ...type], would_enable: type, already, help: dryRunHelp(ctx) } };
+  const fingerprint = fingerprintOf(where, path, undefined, type);
+  checkFingerprint(flags, head.workspace, fingerprint);
+  if (flags["dry-run"]) return { view: { ...head, result: DRY_RUN, fingerprint, before: rows.map((r) => r.type), after: [...rows.map((r) => r.type), ...type], would_enable: type, already, help: dryRunHelp(ctx, fingerprint) } };
   const made = ((await request(ctx, `${path}/built_in_variables`, { type }, { method: "POST" })).builtInVariable ?? []).map((b) => b.type);
   const missing = type.filter((t) => !made.includes(t));
   if (missing.length) throw new AxiError(`Tag Manager did not confirm ${missing.join(", ")}`, "OUTCOME_UNKNOWN", [`Check with \`${BIN} builtins ${container} --workspace ${head.workspace_id}\``]);

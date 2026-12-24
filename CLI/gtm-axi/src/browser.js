@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 import { AxiError } from "axi-sdk-js";
 import { BIN } from "./args.js";
 import { REPORT } from "./helper-template.js";
-import { decide, previewAddress, stubAnswer } from "./traffic.js";
+import { decide, headersFor, previewAddress, stubAnswer } from "./traffic.js";
+import { privateAddress } from "./web.js";
 
 const INSTALL = ["Install it once, outside this repository: `npm install playwright && npx playwright install --with-deps chromium`", `Then run \`${BIN} test\` in that folder, or set PLAYWRIGHT_DIR to it`, `Everything else in ${BIN} works without it`];
 
@@ -24,6 +25,25 @@ export function loadPlaywright(env) {
 // Playwright does not show us everything: requests of shared workers and redirects go straight on. So no name resolves, all
 // goes to a proxy that does not exist, and WebRTC may not go around it.
 const OFFLINE = ["--host-resolver-rules=MAP * ~NOTFOUND", "--proxy-server=http://127.0.0.1:9", "--proxy-bypass-list=<-loopback>", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"];
+
+// All the browser gets of our environment: where its libraries, fonts and temporary files are. Never a credential.
+const BROWSER_ENV = ["LD_LIBRARY_PATH", "FONTCONFIG_FILE", "FONTCONFIG_PATH", "TMPDIR", "TEMP", "TMP", "SYSTEMROOT"];
+
+async function launch(chromium, env) {
+  const chromiumSandbox = env.GTM_AXI_NO_SANDBOX !== "1";
+  try {
+    return await chromium.launch({ headless: true, args: OFFLINE, chromiumSandbox, env: Object.fromEntries(BROWSER_ENV.filter((k) => env[k]).map((k) => [k, env[k]])) });
+  } catch (err) {
+    const why = String(err.message);
+    if (chromiumSandbox && /sandbox|namespace/i.test(why)) {
+      throw new AxiError("the browser's sandbox cannot start on this machine, so the page was not opened", "NO_SANDBOX", [
+        "Run it as a normal user, not as root; on Ubuntu 23.10 and later, AppArmor has to allow the browser unprivileged user namespaces",
+        "In a container or CI job that is thrown away: set GTM_AXI_NO_SANDBOX=1. The page's code then runs without that protection, so not on a machine that holds anything else",
+      ]);
+    }
+    throw new AxiError(`the browser does not start: ${why.split("\n")[0]}`, "NO_BROWSER", ["Run `npx playwright install --with-deps chromium` where Playwright is installed"]);
+  }
+}
 
 const OPEN_TIMEOUT = 45_000;
 const QUIET = 3000; // ms without a request, counted from the page's load event
@@ -74,47 +94,55 @@ function snapshot({ report, layer }) {
   };
 }
 
+const withoutHash = (url) => url.split("#")[0];
 const errorCode = (err) => err?.code ?? err?.name ?? "unknown error"; // the message could hold an address
 
-export async function browse(chromium, { url, container, environmentId, code, fetchWeb }) {
+export async function browse(chromium, { url, container, environmentId, code, fetchWeb, env }) {
   const typed = new URL(url);
-  const state = { pageHost: typed.hostname, swaps: [], unswapped: 0, stubbed: [], failed: [], layer: "dataLayer", pending: 0, last: Date.now() };
-  let browser;
-  try {
-    browser = await chromium.launch({ headless: true, args: OFFLINE });
-  } catch (err) {
-    throw new AxiError(`the browser does not start: ${String(err.message).split("\n")[0]}`, "NO_BROWSER", ["Run `npx playwright install --with-deps chromium` where Playwright is installed"]);
-  }
+  const state = { pageHost: typed.host, swaps: [], unswapped: 0, stubbed: [], failed: [], stopped: [], layer: "dataLayer", pending: 0, last: Date.now() };
+  const open = await privateAddress(url);
+  const sentTo = new Set([withoutHash(typed.href)]); // the typed address and where servers redirected it to
+  const browser = await launch(chromium, env);
   try {
     const context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: false });
     await context.addInitScript(reporter, REPORT);
     const page = await context.newPage();
     const stubbed = (address, method, { vendor, reason }) => state.stubbed.push({ vendor, reason, method, address: address.origin + address.pathname });
 
-    // Follows redirects here, each judged like a request of its own. For a page or frame the browser is told to go there itself.
+    // For the page itself nothing is given: it stays where it is.
+    const refuse = (address, req, d) => {
+      stubbed(address, req.method, d);
+      if (d.leaves) state.stopped.push(address.origin + address.pathname);
+      return req.mainPage ? undefined : stubAnswer(req.type, req.headers.origin);
+    };
+
+    // Follows redirects here, each judged like a request of its own. For the page itself the browser is told to go there.
     const load = async (req) => {
       let address = new URL(req.url);
       for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-        const d = decide({ ...req, url: address.href }, { pageHost: state.pageHost, container });
+        const judge = (to) => decide({ ...req, url: to.href, sentThere: sentTo.has(withoutHash(to.href)) }, { pageHost: state.pageHost, container });
+        const d = judge(address);
         if (d.unswapped) state.unswapped++;
-        if (d.action === "stub") {
-          stubbed(address, req.method, d);
-          return req.mainPage ? undefined : stubAnswer(req.type, req.headers.origin);
-        }
+        if (d.action === "stub") return refuse(address, req, d);
         const swap = d.action === "swap" && { ok: false };
         if (swap) {
           state.swaps.push(swap);
           state.layer = address.searchParams.get("l") || "dataLayer";
         }
-        const cookies = address.host === typed.host || address.hostname === state.pageHost ? await context.cookies(address.href) : [];
-        const headers = { ...req.headers, ...(cookies.length && { cookie: cookies.map((c) => `${c.name}=${c.value}`).join("; ") }) };
-        const res = await fetchWeb(swap ? previewAddress(address.href, { environmentId, code }) : address.href, { headers, typed: typed.host });
+        const cookies = [typed.host, state.pageHost].includes(address.host) ? await context.cookies(address.href) : [];
+        const headers = { ...headersFor(req.headers, address, state.page), ...(cookies.length && { cookie: cookies.map((c) => `${c.name}=${c.value}`).join("; ") }) };
+        const res = await fetchWeb(swap ? previewAddress(address.href, { environmentId, code }) : address.href, { headers, open });
         if (swap) Object.assign(swap, { status: res.status, ok: res.status === 200 });
         const next = !swap && res.status >= 300 && res.status < 400 && res.headers.location;
-        if (!next) return { ...res, headers: Object.fromEntries(Object.entries(res.headers).filter(([k]) => !["content-encoding", "content-length", "transfer-encoding", "connection"].includes(k)).map(([k, v]) => [k, Array.isArray(v) ? v.join("\n") : v])), final: address };
+        // no Origin was sent, and many servers name the allowed one only when asked with it
+        const cors = req.headers.origin && { "access-control-allow-origin": req.headers.origin, "access-control-allow-credentials": "true" };
+        if (!next) return { ...res, headers: { ...Object.fromEntries(Object.entries(res.headers).filter(([k]) => !["content-encoding", "content-length", "transfer-encoding", "connection"].includes(k)).map(([k, v]) => [k, Array.isArray(v) ? v.join("\n") : v])), ...cors }, final: address };
         const target = new URL(next, address);
         if (req.type === "document") {
           if (!["http:", "https:"].includes(target.protocol)) throw Object.assign(new Error("redirect"), { code: "NOT_A_WEB_ADDRESS" });
+          if (sentTo.has(withoutHash(address.href))) sentTo.add(withoutHash(target.href));
+          const onward = judge(target); // before the page that is there gives way
+          if (onward.action === "stub") return refuse(target, req, onward);
           const cookie = res.headers["set-cookie"];
           return { redirect: true, status: 200, headers: { "content-type": "text/html", "cache-control": "no-store", ...(cookie && { "set-cookie": cookie.join("\n") }) }, body: `<!doctype html><meta name="referrer" content="no-referrer"><script>location.replace(${JSON.stringify(target.href).replaceAll("<", "\\u003c")}${target.hash ? "" : "+location.hash"})</script>` };
         }
@@ -135,13 +163,13 @@ export async function browse(chromium, { url, container, environmentId, code, fe
       try {
         const answer = await load(req);
         if (!answer) {
-          state.refused = "it is an address of a tracking vendor, or sends data";
+          state.refused = "it is an address of a tracking vendor, sends data, or is another site the page itself went on to";
           return await route.abort("aborted");
         }
         if (mainPage) {
           Object.assign(state, { loaded: undefined, swaps: [], unswapped: 0 }); // what the page before it loaded says nothing about this one
           state.redirecting = !!answer.redirect;
-          if (!answer.redirect) Object.assign(state, { page: answer.final.href, pageHost: answer.final.hostname, pageStatus: answer.status });
+          if (!answer.redirect) Object.assign(state, { page: answer.final.href, pageHost: answer.final.host, pageStatus: answer.status });
         }
         await route.fulfill({ status: answer.status, headers: answer.headers, body: answer.body });
       } catch (err) {

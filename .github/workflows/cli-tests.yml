@@ -46,6 +46,7 @@ jobs:
     env:
       PLAYWRIGHT_DIR: /tmp/playwright
       GTM_AXI_BROWSER: required
+      GTM_AXI_NO_SANDBOX: 1 # ubuntu-latest does not let the browser make the user namespaces its sandbox needs
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

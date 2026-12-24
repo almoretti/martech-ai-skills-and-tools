@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { main } from "../src/cli.js";
 import { normalise } from "../src/container.js";
 import { createRedactor, REDACTED } from "../src/redact.js";
+import { signInLink } from "./sign-in.mjs";
 
 const FILE = fileURLToPath(new URL("fixtures/web-container-export.json", import.meta.url));
 const EXPORT = JSON.parse(readFileSync(FILE, "utf8"));
@@ -446,11 +447,12 @@ test("bodies of custom HTML, custom JavaScript and templates are left out unless
   }
 });
 
-test("auth login asks for the read-only scope only and never prints the client secret", async () => {
-  const env = { GTM_CONFIG_DIR: "/nonexistent" };
+test("auth login asks for the read-only scope only and never prints the client secret", async (t) => {
+  const env = { GTM_CONFIG_DIR: mkdtempSync(join(tmpdir(), "gtm-axi-")) };
+  t.after(() => rmSync(env.GTM_CONFIG_DIR, { recursive: true }));
   const m = await run(["auth", "login", "--manual", "--client-id", "my-id", "--client-secret", "my-secret"], { env });
   assert.equal(m.code, 0);
-  const url = new URL(m.out.match(/https:\/\/accounts\.google\.com[^"\s]+/)[0]);
+  const url = signInLink(m);
   assert.equal(url.searchParams.get("scope"), "https://www.googleapis.com/auth/tagmanager.readonly");
   assert.equal(url.searchParams.get("redirect_uri"), "http://127.0.0.1:8765");
   assert.match(m.out, /auth login --client-id <id> --client-secret <secret> --code/);
@@ -487,7 +489,7 @@ test("--help works for every command without a request, and names every command 
     assert.match(r.out, new RegExp(`command: ${name}\\ndescription: .+\\nusage: .*gtm-axi ${name}`));
   }
   const top = (await run(["--help"])).out;
-  for (const name of [...COMMANDS, "GTM_CONTAINER", "GTM_SERVICE_ACCOUNT_KEY"]) assert.ok(top.includes(name), name);
+  for (const name of [...COMMANDS, "GTM_CONTAINER", "GTM_SERVICE_ACCOUNT_KEY", "GTM_AXI_NO_SANDBOX"]) assert.ok(top.includes(name), name);
 });
 
 test("update prints the repository steps and never asks npm", async (t) => {
@@ -704,7 +706,18 @@ test("audit: everything that can refer to a trigger, tag or variable counts", as
     x.tag.push({ tagId: "92", name: "After", type: "img", parameter: [] });
     byId(x, "tag", "13").teardownTag = [{ tagName: "After" }];
   });
-  assert.deepEqual(await found(v), []);
+  assert.deepEqual(await found(v), ["missing variable: elsewhere"]);
+});
+
+test("audit: missing references in Google tag settings and in typed parameters are found, those that are there are not", async () => {
+  const reference = (type, value) => ({ type, key: "x", value });
+  const v = (ids) => edited((x) => {
+    byId(x, "tag", "15").parameter.push({ type: "list", key: "l", list: ids.map(([type, value]) => reference(type, value)) });
+    x.gtagConfig = [{ gtagConfigId: "1", type: "google", parameter: [T("tagId", "{{GA4 Measurement ID}}"), ...ids.map(([type, value]) => reference(type, value))] }];
+  });
+  const { rows: all } = await audited(v([["triggerReference", "900"], ["tagReference", "901"], ["tagReference", "Gone"]]));
+  assert.deepEqual(all.map((r) => [r.check, r.name || r.id, r.related]), [["missing trigger", "900"], ["missing tag", "901"], ["missing tag", "Gone"]].map((r) => [...r, ["tag HTML - feedback survey (15)", "Google tag settings (1)"]]));
+  assert.deepEqual(await found(v([["triggerReference", "20"], ["triggerReference", "2147479553"], ["triggerReference", ""], ["triggerReference", "{{Page Path}}"], ["tagReference", "12"], ["tagReference", "GA4 - purchase"], ["tagReference", ""], ["tagReference", "{{Page Path}}"], ["tagReference"]])), []);
 });
 
 test("audit: what the version does not prove is left out", async () => {

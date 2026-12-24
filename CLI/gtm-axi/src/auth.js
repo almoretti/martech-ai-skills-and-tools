@@ -1,5 +1,6 @@
 // Google sign-in: where credentials come from, and `auth login`.
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { AxiError } from "axi-sdk-js";
@@ -10,7 +11,18 @@ const EDIT_SCOPE = "https://www.googleapis.com/auth/tagmanager.edit.containers";
 const VERSIONS_SCOPE = "https://www.googleapis.com/auth/tagmanager.edit.containerversions"; // saves versions; publishing has a scope of its own, never asked for
 const SCOPES = { read: [SCOPE], edit: [SCOPE, EDIT_SCOPE], staging: [SCOPE, EDIT_SCOPE, VERSIONS_SCOPE] };
 const MANUAL_REDIRECT = "http://127.0.0.1:8765";
-const CONFIG_PATH = (env) => join(env.GTM_CONFIG_DIR || join(homedir(), ".config", "gtm-axi"), "credentials.json");
+const configFile = (env, name) => join(env.GTM_CONFIG_DIR || join(homedir(), ".config", "gtm-axi"), name);
+const CONFIG_PATH = (env) => configFile(env, "credentials.json");
+const PENDING_PATH = (env) => configFile(env, "pending-login.json"); // from --manual to --code
+const PENDING_FOR = 15 * 60_000; // ms
+
+function writePrivate(file, data) {
+  mkdirSync(join(file, ".."), { recursive: true });
+  writeFileSync(file, JSON.stringify(data, null, 2), { mode: 0o600 });
+  try {
+    chmodSync(file, 0o600);
+  } catch {}
+}
 
 function savedConfig(env) {
   let text;
@@ -85,7 +97,19 @@ export async function googleHeaders(env, access = "read") {
   }
 }
 
-async function login(env, flags) {
+// What --manual left for --code: a file of a login that is over is taken away.
+function pendingLogin(env, now) {
+  let pending;
+  try {
+    pending = JSON.parse(readFileSync(PENDING_PATH(env), "utf8"));
+  } catch {} // none, or a broken one: start again
+  const age = now - pending?.started;
+  if (age >= 0 && age < PENDING_FOR) return pending;
+  rmSync(PENDING_PATH(env), { force: true });
+  throw new AxiError("no sign-in is waiting for this address: --manual was not run here in the last 15 minutes, or its address was used already", "AUTH_ERROR", [`Run \`${BIN} auth login --manual\` again and use the new link`]);
+}
+
+async function login({ env, now }, flags) {
   const saved = savedConfig(env);
   const clientId = flags["client-id"] || env.GTM_CLIENT_ID || saved.client_id;
   const clientSecret = flags["client-secret"] || env.GTM_CLIENT_SECRET || saved.client_secret;
@@ -102,17 +126,22 @@ async function login(env, flags) {
   if (flags.manual || flags.code) {
     const client = new OAuth2Client(clientId, clientSecret, MANUAL_REDIRECT);
     if (flags.manual) {
-      // nothing is saved before step 2, so it needs the client again unless it finds the same one without the flags
+      const { link, state, verifier } = await signInLink(client, scope);
+      writePrivate(PENDING_PATH(env), { state, verifier, started: now() });
+      // the client is not saved before step 2, so it needs the client again unless it finds the same one without the flags
       const repeat = clientId !== (env.GTM_CLIENT_ID || saved.client_id) || clientSecret !== (env.GTM_CLIENT_SECRET || saved.client_secret);
       return {
         step: "1 of 2: open this link on any device and sign in",
-        url: client.generateAuthUrl({ access_type: "offline", prompt: "consent", scope }),
-        help: [`The browser then fails to open 127.0.0.1: that is expected. Copy the URL from its address bar and run \`${BIN} auth login${level ? ` --${level}` : ""}${repeat ? " --client-id <id> --client-secret <secret>" : ""} --code "<that url>"\``, ...(repeat ? ["Repeat both client flags with the values used here (nothing is saved yet), unless GTM_CLIENT_ID and GTM_CLIENT_SECRET are set to them"] : [])],
+        url: link,
+        help: [`The browser then fails to open 127.0.0.1: that is expected. Copy the URL from its address bar and run \`${BIN} auth login${level ? ` --${level}` : ""}${repeat ? " --client-id <id> --client-secret <secret>" : ""} --code "<that url>"\` within 15 minutes, on this machine`, ...(repeat ? ["Repeat both client flags with the values used here (they are not saved yet), unless GTM_CLIENT_ID and GTM_CLIENT_SECRET are set to them"] : [])],
       };
     }
-    const code = /^https?:/.test(flags.code) ? new URL(flags.code).searchParams.get("code") : flags.code;
-    if (!code) throw new AxiError("no code found in --code", "VALIDATION_ERROR", ["Paste the whole URL from the address bar after signing in"]);
-    return saveLogin(env, clientId, clientSecret, (await client.getToken(code)).tokens, scope);
+    const answer = new URLSearchParams(flags.code.split("?")[1]?.split("#")[0]);
+    if (!answer.get("state")) throw new AxiError("--code is not the address Google sent the browser to: it has no state", "VALIDATION_ERROR", ["Paste the whole URL from the address bar after signing in, in quotes"]);
+    const pending = pendingLogin(env, now());
+    if (answer.get("state") !== pending.state) throw new AxiError("that address belongs to another sign-in than the last --manual here: ignored", "AUTH_ERROR", ["Use the link the last --manual printed, and the URL it leads to"]);
+    rmSync(PENDING_PATH(env), { force: true });
+    return saveLogin(env, clientId, clientSecret, await tokensFor(client, answer, pending.verifier), scope);
   }
   const http = await import("node:http");
   const { exec } = await import("node:child_process");
@@ -120,19 +149,33 @@ async function login(env, flags) {
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const redirect = `http://127.0.0.1:${server.address().port}`;
   const client = new OAuth2Client(clientId, clientSecret, redirect);
-  const url = client.generateAuthUrl({ access_type: "offline", prompt: "consent", scope });
+  const { link: url, state, verifier } = await signInLink(client, scope);
   process.stderr.write(`Opening the browser to sign in. If it does not open, visit:\n${url}\n`);
   exec(process.platform === "win32" ? `start "" "${url}"` : process.platform === "darwin" ? `open "${url}"` : `xdg-open "${url}"`, () => {});
-  const code = await new Promise((resolve, reject) => {
+  const answer = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new AxiError("timed out waiting for the browser sign-in (5 min)", "AUTH_ERROR", ["Run the login again"])), 300000);
     server.on("request", (req, res) => {
-      const q = new URL(req.url, redirect).searchParams;
+      const q = new URLSearchParams(req.url.split("?")[1]);
+      if (q.get("state") !== state) return void res.writeHead(404).end(); // any page can call this address: only Google's answer counts
       res.end(q.get("code") ? "Signed in. You can close this tab." : "Sign-in failed. You can close this tab.");
       clearTimeout(timer);
-      q.get("code") ? resolve(q.get("code")) : reject(new AxiError(`sign-in failed: ${q.get("error") ?? "no code"}`, "AUTH_ERROR"));
+      resolve(q);
     });
   }).finally(() => server.close());
-  return saveLogin(env, clientId, clientSecret, (await client.getToken(code)).tokens, scope);
+  return saveLogin(env, clientId, clientSecret, await tokensFor(client, answer, verifier), scope);
+}
+
+// The state ties Google's answer to this link, the verifier (PKCE) ties the code to whoever made the link.
+async function signInLink(client, scope) {
+  const state = randomBytes(32).toString("base64url");
+  const { codeVerifier: verifier, codeChallenge } = await client.generateCodeVerifierAsync();
+  return { state, verifier, link: client.generateAuthUrl({ access_type: "offline", prompt: "consent", scope, state, code_challenge: codeChallenge, code_challenge_method: "S256" }) };
+}
+
+async function tokensFor(client, answer, codeVerifier) {
+  const code = answer.get("code");
+  if (!code) throw new AxiError(`sign-in failed: ${answer.get("error") ?? "no code"}`, "AUTH_ERROR", ["Run the login again"]);
+  return (await client.getToken({ code, codeVerifier })).tokens;
 }
 
 function saveLogin(env, clientId, clientSecret, tokens, asked) {
@@ -141,11 +184,7 @@ function saveLogin(env, clientId, clientSecret, tokens, asked) {
   const missing = asked.find((s) => s !== SCOPE && !scopes.includes(s));
   if (missing) throw new AxiError(`Google did not grant the ${missing === EDIT_SCOPE ? "edit" : "versions"} scope: nothing was saved`, "AUTH_ERROR", [`Run \`${BIN} auth login --${asked.includes(VERSIONS_SCOPE) ? "staging" : "write"}\` again and leave every box ticked`]);
   const file = CONFIG_PATH(env);
-  mkdirSync(join(file, ".."), { recursive: true });
-  writeFileSync(file, JSON.stringify({ type: "authorized_user", client_id: clientId, client_secret: clientSecret, refresh_token: tokens.refresh_token, scopes }, null, 2), { mode: 0o600 });
-  try {
-    chmodSync(file, 0o600);
-  } catch {}
+  writePrivate(file, { type: "authorized_user", client_id: clientId, client_secret: clientSecret, refresh_token: tokens.refresh_token, scopes });
   return { login: "saved", file, scope: { staging: "read, edit drafts and environments, and save versions (never publish to Live)", edit: "read, and edit drafts and environments (never publish to Live)" }[accessOf(scopes)] ?? "read-only", help: [`Run \`${BIN}\` to see your accounts`] };
 }
 
@@ -159,7 +198,7 @@ export async function auth(ctx, args) {
   if (sub === "login") {
     const { flags, positional } = parseArgs(rest, { "client-id": "string", "client-secret": "string", manual: "boolean", code: "string", write: "boolean", staging: "boolean", json: "boolean" }, "auth login");
     noMore(positional, "auth login");
-    return { view: await login(ctx.env, flags) };
+    return { view: await login(ctx, flags) };
   }
   if (!sub || sub === "status" || sub === "--json") {
     // not called `auth`: the output step hides whatever stands under that name

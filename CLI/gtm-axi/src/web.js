@@ -23,6 +23,14 @@ export const isPrivate = (ip) => (isIP(ip) === 6 ? closed6(ip) : closed4(ip));
 const problem = (code, message) => Object.assign(new Error(message), { code });
 const PRIVATE = () => problem("PRIVATE_ADDRESS", "a private address, and not the one given");
 
+// The address the user gave, when its host is a private one now: the only one that may be, at the addresses it has now.
+export async function privateAddress(url) {
+  const { origin, hostname } = new URL(url);
+  const addresses = await new Promise((resolve) => dns.lookup(hostname.replace(/^\[|\]$/g, ""), { all: true }, (err, found) => resolve(err ? [] : found)));
+  return addresses.some((a) => isPrivate(a.address)) ? { origin, addresses } : undefined;
+}
+const pinnedTo = (addresses) => (_host, options, callback) => (options.all ? callback(null, addresses) : callback(null, addresses[0].address, addresses[0].family));
+
 function publicOnly(host, options, callback) {
   dns.lookup(host, options, (err, address, family) => {
     if (err) return callback(err);
@@ -33,14 +41,14 @@ function publicOnly(host, options, callback) {
 
 const DECODERS = { gzip: promisify(zlib.gunzip), "x-gzip": promisify(zlib.gunzip), deflate: promisify(zlib.inflate), br: promisify(zlib.brotliDecompress) };
 
-// `typed`: the host and port the user gave, the only ones that may be private.
-export async function fetchWeb(url, { headers = {}, typed } = {}) {
+// `open`: what privateAddress() gave for the address the user typed.
+export async function fetchWeb(url, { headers = {}, open } = {}) {
   const u = new URL(url);
   const host = u.hostname.replace(/^\[|\]$/g, "");
-  const free = u.host === typed;
+  const free = u.origin === open?.origin;
   if (!free && isIP(host) && isPrivate(host)) throw PRIVATE();
   const { status, headers: got, raw } = await new Promise((resolve, reject) => {
-    const req = (u.protocol === "https:" ? https : http).get(u, { agent: false, headers: { ...headers, "accept-encoding": "gzip, deflate, br" }, signal: AbortSignal.timeout(TIMEOUT), ...(free ? {} : { lookup: publicOnly }) }, (res) => {
+    const req = (u.protocol === "https:" ? https : http).get(u, { agent: false, headers: { ...headers, "accept-encoding": "gzip, deflate, br" }, signal: AbortSignal.timeout(TIMEOUT), lookup: free ? pinnedTo(open.addresses) : publicOnly }, (res) => {
       const chunks = [];
       let size = 0;
       res.on("data", (chunk) => {

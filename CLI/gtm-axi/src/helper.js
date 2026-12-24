@@ -3,7 +3,7 @@ import { AxiError } from "axi-sdk-js";
 import { BIN, noMore, parseArgs, takeContainer, usage } from "./args.js";
 import { usersOf } from "./audit.js";
 import { fieldChanges } from "./compare.js";
-import { checkConfirmed, DRY_RUN, dryRunHelp, fingerprintOf, WRITE_FLAGS } from "./confirm.js";
+import { checkConfirmed, checkFingerprint, checkStored, DRY_RUN, dryRunHelp, fingerprintOf, WRITE_FLAGS } from "./confirm.js";
 import { indexContainer } from "./container.js";
 import { bodies, findHelper, HELPER, isOurs } from "./helper-template.js";
 import { request } from "./http.js";
@@ -41,11 +41,13 @@ async function add(ctx, container, flags, draft, version) {
   if (found.tags.length && found.fault) throw new AxiError(`the test helper is in this draft but cannot work: ${found.fault}`, "ALREADY_EXISTS", [redo]);
   if (!missing.length) return { result: "it is there already: nothing was sent" };
 
+  const fingerprint = fingerprintOf("test-helper add", draft.path); // the same while parts are missing, so that the same command can finish
+  checkFingerprint(flags, draft.workspace.name, fingerprint);
   const ids = { containerId: draft.workspace.containerId, templateId: found.templates[0]?.templateId, triggerId: found.triggers[0]?.triggerId };
   if (flags["dry-run"]) {
     const nowhere = indexContainer({});
     const planned = { ...ids, templateId: ids.templateId ?? "<id of the new template>", triggerId: ids.triggerId ?? "<id of the new trigger>" };
-    return { result: DRY_RUN, for_visitors: FOR_VISITORS, parts: missing.map(([key, item]) => ({ would: "create", item, name: HELPER, fields: fieldChanges(nowhere, nowhere, undefined, bodies[key](planned)) })), help: [...dryRunHelp(ctx), ...(flags.full ? [] : ["Add --full for the template's code"])] };
+    return { result: DRY_RUN, fingerprint, for_visitors: FOR_VISITORS, parts: missing.map(([key, item]) => ({ would: "create", item, name: HELPER, fields: fieldChanges(nowhere, nowhere, undefined, bodies[key](planned)) })), help: [...dryRunHelp(ctx, fingerprint), ...(flags.full ? [] : ["Add --full for the template's code"])] };
   }
   const steps = missing.map(([key, item, list, idKey]) => ({
     label: { item },
@@ -54,7 +56,8 @@ async function add(ctx, container, flags, draft, version) {
       const made = await request(ctx, `${draft.path}/${list}`, {}, { method: "POST", body });
       if (!made[idKey]) throw new AxiError("Tag Manager did not confirm it: it may or may not have been made", "OUTCOME_UNKNOWN");
       ids[idKey] = made[idKey];
-      if (!isOurs(made) || (key === "tag" && made.type !== body.type)) throw new AxiError(`Tag Manager made ${item} ${made[idKey]}, but not as asked`, "NOT_SAVED", [redo]);
+      if (!isOurs(made)) throw new AxiError(`Tag Manager made ${item} ${made[idKey]}, but not as asked: its name or the mark in its ${key === "customTemplate" ? "templateData" : "notes"} differs`, "NOT_SAVED", [redo]);
+      if (key !== "customTemplate") checkStored(`${item} ${made[idKey]}`, body, made, { added: true, help: [redo] }); // Google writes a template's text anew
       return { id: made[idKey], result: "made" };
     },
   }));
@@ -77,19 +80,20 @@ async function remove(ctx, container, flags, draft, version) {
   const users = parts.flatMap((p) => (p.key === "customTemplate" ? templateUsers(p) : usersOf(version, p.key, p.e))).filter((u) => !parts.some((p) => p.item === u.item && p.id === u.id));
   if (users.length) throw new AxiError("something else in this draft uses the test helper: nothing was sent", "IN_USE", users.map((u) => `${u.item} ${u.id}: ${u.name}`));
 
-  const fingerprint = parts.map((p) => fingerprintOf(p.e)).join("-");
-  if (flags["dry-run"]) return { result: DRY_RUN, fingerprint, parts: parts.map(({ item, id }) => ({ would: "delete", item, id, name: HELPER })), help: dryRunHelp(ctx, { fingerprint }) };
+  const partOf = (path, e) => fingerprintOf("test-helper remove", path, e);
+  const fingerprint = parts.map((p) => partOf(p.path, p.e)).join("-");
+  if (flags["dry-run"]) return { result: DRY_RUN, fingerprint, parts: parts.map(({ item, id }) => ({ would: "delete", item, id, name: HELPER })), help: dryRunHelp(ctx, fingerprint) };
   // Of the parts that are left, so that the same command can finish what broke off.
   const known = flags.fingerprint.split("-");
-  const check = (e) => {
-    if (!isOurs(e) || !known.includes(fingerprintOf(e))) throw new AxiError("it changed since that dry-run and was not deleted", "CHANGED_SINCE", ["Run it with --dry-run again, look at the change and use the new fingerprint"]);
+  const check = (path, e) => {
+    if (!isOurs(e) || !known.includes(partOf(path, e))) throw new AxiError("it changed since that dry-run and was not deleted", "CHANGED_SINCE", ["Run it with --dry-run again, look at the change and use the new fingerprint"]);
   };
-  parts.forEach((p) => check(p.e));
+  parts.forEach((p) => check(p.path, p.e));
   const steps = parts.map(({ item, id, path }) => ({
     label: { item, id },
     async run() {
       try {
-        check(await request(ctx, path)); // Google takes no fingerprint here: compared as late as possible
+        check(path, await request(ctx, path)); // Google takes no fingerprint here: compared as late as possible
         await request(ctx, path, {}, { method: "DELETE" });
       } catch (err) {
         if (err.code !== "HTTP_404") throw err;
@@ -109,11 +113,11 @@ const ACTIONS = { add, remove };
 export async function testHelper(ctx, [action, ...rest]) {
   if (!Object.hasOwn(ACTIONS, action ?? "")) throw usage("test-helper needs add or remove", [`Run \`${BIN} test-helper --help\``]);
   const where = `test-helper ${action}`;
-  const { flags, positional } = parseArgs(rest, { ...WRITE_FLAGS, workspace: "string", ...(action === "add" ? { full: "boolean" } : { fingerprint: "string" }) }, where);
+  const { flags, positional } = parseArgs(rest, { ...WRITE_FLAGS, workspace: "string", ...(action === "add" ? { full: "boolean" } : {}) }, where);
   const container = takeContainer(ctx, positional);
   noMore(positional, where);
   needWorkspace(flags, where);
-  checkConfirmed(ctx, flags, where, { fingerprint: action === "remove" });
+  checkConfirmed(ctx, flags, where);
   const draft = await openWorkspace(ctx, container, flags.workspace);
   const view = await ACTIONS[action](ctx, container, flags, draft, await readAll(ctx, draft));
   return { full: flags.full, view: { ...draft.head, status: "experimental", ...(flags.full ? { warning: FULL_WARNING } : {}), ...view } };

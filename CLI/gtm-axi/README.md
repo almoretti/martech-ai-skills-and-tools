@@ -53,8 +53,9 @@ gtm-axi                 # lists your accounts
 
 `GTM_CLIENT_ID` and `GTM_CLIENT_SECRET` can stand in for the two flags. No browser on this machine (SSH, a server)?
 `gtm-axi auth login --manual` prints a link to open on any device; after signing in, the page fails to load `127.0.0.1`
-(expected): pass the URL from the address bar to `gtm-axi auth login --code "<url>"`, repeating both client flags unless the
-two variables are set: nothing is saved before that step.
+(expected): pass the whole URL from the address bar to `gtm-axi auth login --code "<url>"`, repeating both client flags unless the
+two variables are set: they are not saved before that step. Do so on the machine where `--manual` ran, within 15 minutes: it keeps a one-time
+state and PKCE verifier in `pending-login.json` in the config folder (mode 0600), taken away when used. An address of another sign-in is ignored.
 
 `auth login --write` also asks for `tagmanager.edit.containers`, which edits drafts and environments. `auth login --staging` asks for
 that and `tagmanager.edit.containerversions`, which saves versions; `auth status` then shows `access: staging`. Neither can publish
@@ -94,18 +95,20 @@ hidden; code is listed as changed and shown with `--full`.
 
 ```bash
 gtm-axi workspaces GTM-XXXX
-gtm-axi workspace create GTM-XXXX --name "Checkout" --yes
+gtm-axi workspace create GTM-XXXX --name "Checkout" --dry-run              # then --yes --fingerprint <value>
 gtm-axi tag update GTM-XXXX "GA4 - purchase" --workspace "Checkout" --param eventName=order --dry-run
-gtm-axi tag update GTM-XXXX "GA4 - purchase" --workspace "Checkout" --param eventName=order --yes --fingerprint 1700000000000
+gtm-axi tag update GTM-XXXX "GA4 - purchase" --workspace "Checkout" --param eventName=order --yes --fingerprint 0123456789abcdef
 gtm-axi status GTM-XXXX --workspace "Checkout"              # the whole draft; publish it in Tag Manager
 ```
 
 - `tag`, `trigger` and `variable` take `create`, `update`, `delete` and `revert`; `tag` also `pause` and `unpause`.
   `workspace` takes `create`, `rename` and `sync`; `builtins` lists the built-in variables, `builtins enable` adds some.
 - **Every write needs `--yes`**, and an explicit `--workspace` (exact name or id). Look first with `--dry-run`: it shows
-  the item before and after and prints its **fingerprint**, which the write must be given as `--fingerprint`. When the item changed
-  since, the write is refused. Creating an item, a workspace or an environment and `builtins enable` need no fingerprint. Google itself checks it on update, rename and
-  revert; before a delete or a sync, which take none, this tool compares it, so a change within the last seconds is not seen.
+  the item before and after and prints a **fingerprint** of the item and of the requested change, which the write must be given as
+  `--fingerprint`. When the item changed since, or the command asks for anything else than the dry-run did, it is refused with `CHANGED_SINCE`;
+  creating takes one too. `--force`, `--confirm` and `--full` are not covered. Google itself checks the item on update, rename and
+  revert; before a delete or a sync this tool compares it, so a change within the last seconds is not seen.
+- **`NOT_SAVED`**, exit 1: Google stored something else than asked; the error lists the fields. The write was done, so look at `status`.
 - **Update** merges onto the item as Google holds it, hidden secrets included. `--param key=value` sets one parameter and keeps
   its type (a new one is text); `--body` takes JSON or `@file.json` in the API's form: fields replace those of the item, `parameter` entries do so by
   key. It cannot remove a parameter. A value holding `[REDACTED by gtm-axi]` or the text shown for left-out code is refused.
@@ -126,15 +129,16 @@ gtm-axi status GTM-XXXX --workspace "Checkout"              # the whole draft; p
 gtm-axi version create GTM-XXXX --workspace "Checkout" --name "Checkout events" --dry-run
 gtm-axi version create GTM-XXXX --workspace "Checkout" --name "Checkout events" --yes --fingerprint 0123456789abcdef
 gtm-axi environments GTM-XXXX
-gtm-axi environment create GTM-XXXX --name "Staging" --url https://staging.example.com/ --yes
+gtm-axi environment create GTM-XXXX --name "Staging" --url https://staging.example.com/ --dry-run   # then --yes --fingerprint <value>
 gtm-axi environment point GTM-XXXX "Staging" --version 12 --dry-run
-gtm-axi environment point GTM-XXXX "Staging" --version 12 --yes --fingerprint 1700000000000 --confirm "Staging"
+gtm-axi environment point GTM-XXXX "Staging" --version 12 --yes --fingerprint 0123456789abcdef --confirm "Staging"
 gtm-axi preview-link GTM-XXXX "Staging" --url https://staging.example.com/cart
 ```
 
 - **`version create`** saves a draft as a version. **Google deletes the workspace** when it does and makes a new one, which is
   printed with the version. The dry-run shows the whole draft, what is `flagged` and its conflicts. Its fingerprint covers
-  every changed item of the draft: when one was changed, added or reverted since, nothing is saved. Google does not check it, so a
+  every changed item of the draft, its conflicts, the newest saved version and the new name, all read again just before saving: when
+  one of them changed since, nothing is saved. Google does not check it, so a
   change within the last seconds is not seen. A compiler or sync error, or a reply without the version or the new workspace, exits 1.
   Live stays as it is; the Latest environment shows the new version at once.
 - **`environment point` is publishing to that environment**: every site that carries its snippet gets the version at once,
@@ -152,7 +156,7 @@ gtm-axi preview-link GTM-XXXX "Staging" --url https://staging.example.com/cart
 **Experimental**: not yet compared with Tag Assistant on a real container.
 
 ```bash
-gtm-axi test-helper add GTM-XXXX --workspace "Checkout" --dry-run      # then --yes
+gtm-axi test-helper add GTM-XXXX --workspace "Checkout" --dry-run      # then --yes --fingerprint <value>
 gtm-axi version create GTM-XXXX --workspace "Checkout" --name "Checkout events" --dry-run    # and point an environment at it, as above
 gtm-axi test GTM-XXXX https://staging.example.com/ --environment "Staging"
 gtm-axi test-helper remove GTM-XXXX --workspace "Checkout" --dry-run   # then --yes --fingerprint <value>
@@ -160,7 +164,8 @@ gtm-axi test-helper remove GTM-XXXX --workspace "Checkout" --dry-run   # then --
 
 `test` opens the page in a hidden browser and gives it the environment's version in place of its own `gtm.js`. It lists the tags that
 fired per event with status and time, the tags not seen, the data layer, the consent state, and what vendors would have
-been sent. The page may be on a private address, such as `localhost`, only when that is the address you give.
+been sent. The page may be on a private address, such as `localhost`, only when that is the address you give: its name is looked up once at
+the start, and only that scheme, host and port at those addresses may be private.
 
 - **Playwright is optional**, and only `test` needs it: `npm install playwright && npx playwright install --with-deps chromium` in a folder
   outside this repository, then run `test` there or set `PLAYWRIGHT_DIR` to it.
@@ -168,17 +173,20 @@ been sent. The page may be on a private address, such as `localhost`, only when 
   which tags fired and tells a function that only the test's browser has; for visitors it does nothing. While it is in a draft, `status` and `version create` warn, and
   the version's name says so. Take it out before the version meant for Live. When `add` or `remove` breaks off, it names what was done; repeat it
   to finish. `remove` deletes only parts with this name and this tool's mark in their notes, and nothing when something else uses them.
-- **Hits are held back, and no option lets them through.** Answered here or refused: every request that is not a GET (the page's own POSTs
-  too), WebSockets, private addresses, known vendors' hits, the usual tracker paths on any host (`matomo.php`, `piwik.php`, `/b/ss/`,
-  `/g/collect`), images with a query or from another site, and any other request with a query to another host than the page's, its
-  subdomains included. So pictures may be missing, and a page that needs its own POSTs or an API on a subdomain may look different.
-- **What can still get out**: this is not a guarantee that nothing is sent.
-  - Another site's scripts, styles and fonts load, with or without a query. Vendors' own scripts are among them, as the hits come from
-    them, so a vendor can see that its script was asked for. A hit that an unknown vendor dresses up as such a file is sent.
-  - Values in the path of another site's file or frame, such as `https://hits.example.net/buy/42`, are sent: only a query is looked at.
-  - GETs to the page's own host are sent, with their query unless they are images. One that does something, such as adding to a cart or
-    counting a visit, does it. So are GETs without a query to its subdomains.
-  A page with a password prompt cannot be opened.
+- **Only what is listed loads, and no option changes that**: the page itself, scripts, stylesheets, fonts, and pictures of the page's own
+  host without a query. Everything else is answered here with a stub, on the page's own host too: fetches, frames, media, other pictures,
+  WebSockets, every POST. So are the usual tracker addresses on any host (`matomo.php`, `/b/ss/`, `/g/collect`), whatever they look like.
+- **So the page may be incomplete**: the result says how many of the page's own requests were held back. A tag that waits for one of them
+  does not fire here, so **not seen is not proof**.
+- **What can still get out** is only a hit disguised as a script, stylesheet or font. Vendors' own scripts load, as the hits come from them,
+  so a vendor can see that its script was asked for. The page's own server sees the page and its pictures being asked for, and any page of
+  that site the page goes on to.
+- Of the page's request headers only `accept`, `accept-language`, `user-agent` and the page's address as `referer` go out, and its cookies to its own host.
+- **A page that goes on to another site** is stopped where it is, and the result says so. Only a redirect by the server of the address you
+  gave is followed. A page with a password prompt cannot be opened.
+- **The browser runs in its sandbox** and gets none of your environment but where its libraries, fonts and temporary files are. Where the
+  sandbox cannot start, such as in many containers, as root, or on Ubuntu 23.10 and later without an AppArmor profile, `test` stops with `NO_SANDBOX`.
+  `GTM_AXI_NO_SANDBOX=1` turns the sandbox off, for containers and CI jobs that hold nothing else.
 - **`not tested`, exit 1**, unless the page loaded exactly one copy of the container and the helper reported. A renamed or proxied `gtm.js` is not recognised.
 - **Not seen is not broken**: nothing is clicked, filled in or bought, and no consent is given.
 

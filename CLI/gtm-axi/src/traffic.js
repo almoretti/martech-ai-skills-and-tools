@@ -1,5 +1,5 @@
 // What `gtm-axi test` does with each request of the page: load it, swap it for the preview container, or answer it with
-// a stub. Whatever is not clearly needed to show the page is stubbed: nothing but a GET ever leaves, and no option changes that.
+// a stub. Only what is listed here loads, all else is stubbed, on the page's own host too, and no option changes that.
 
 // [vendor, its hosts, its scripts that may load because the hits come from them]. Hits can be scripts as well, so every
 // other request to these hosts is stubbed.
@@ -39,9 +39,10 @@ const HITS = [
   ["Meta", ({ pathname: p, searchParams: q }) => /\/tr\/?$/.test(p) && q.has("id") && q.has("ev")],
 ];
 
+export const OWN = "the site itself"; // in place of a vendor
 const bare = (host) => host.replace(/^www\./, "");
-// The page's own host, one above or one below it. Two hosts side by side count as different sites: without the public
-// suffix list this errs on the side of not sending.
+// Whether a host is the page's own, one above or one below it. Two hosts side by side count as different sites: without the
+// public suffix list this errs on the side of not going there.
 export function ownSite(host, pageHost) {
   const [a, b] = [bare(host), bare(pageHost)];
   return a === b || a.endsWith(`.${b}`) || (a.includes(".") && b.endsWith(`.${a}`));
@@ -49,27 +50,35 @@ export function ownSite(host, pageHost) {
 
 const CONTAINER_HOST = "www.googletagmanager.com";
 const LOADED_FROM_ANYWHERE = new Set(["script", "stylesheet", "font"]);
-const NEVER_LOADED = new Set(["ping", "cspviolationreport", "eventsource", "websocket"]);
 
-// `mainPage`: the request that shows the page itself. `unswapped`: the same container by another road, thus not the preview.
-export function decide({ url, method, type, mainPage = false }, { pageHost, container }) {
+// `pageHost`: host and port. `mainPage`: the request that shows the page itself; `sentThere`: the server of the typed address
+// redirected to it. `leaves`: a stubbed one, to another site. `unswapped`: the same container by another road, thus not the preview.
+export function decide({ url, method, type, mainPage = false, sentThere = false }, { pageHost, container }) {
   const u = new URL(url);
   const known = VENDORS.find(([, hosts]) => hosts.test(u.hostname));
   const vendor = known?.[0] ?? HITS.find(([, is]) => is(u))?.[0];
-  const own = ownSite(u.hostname, pageHost);
-  const stub = (reason) => ({ action: "stub", vendor: vendor ?? (own ? "the site itself" : "not recognised"), reason });
+  const own = ownSite(u.hostname, pageHost.replace(/:\d+$/, ""));
+  const stub = (reason) => ({ action: "stub", vendor: vendor ?? (own ? OWN : "not recognised"), reason, leaves: mainPage && !own });
   if (!["http:", "https:"].includes(u.protocol)) return stub("not a web address");
-  if (method !== "GET" || NEVER_LOADED.has(type)) return stub(vendor ? "tracking" : own ? "sends data to the site" : "sends data to another site");
-  if (u.hostname === CONTAINER_HOST && u.searchParams.get("id")?.toUpperCase() === container) {
+  if (method !== "GET") return stub(vendor ? "tracking" : own ? "sends data to the site" : "sends data to another site");
+  if (type === "script" && u.hostname === CONTAINER_HOST && u.searchParams.get("id")?.toUpperCase() === container) {
     if (u.pathname === "/gtm.js") return { action: "swap" };
     if (u.pathname === "/gtag/js") return { ...stub("the container outside gtm.js"), unswapped: true };
   }
   if (vendor) return known && type === "script" && known[2].test(u.pathname) ? { action: "load" } : stub("tracking");
-  if (mainPage || LOADED_FROM_ANYWHERE.has(type)) return { action: "load" };
-  // a pixel looks like this, and so does a resized picture: neither is needed for the test
-  if (type === "image" && (u.search || !own)) return stub(own ? "an image with values in the address" : "an image of another site");
-  // a subdomain may be a vendor's under the site's name, so only the very host of the page gets values
-  return u.search && bare(u.hostname) !== bare(pageHost) ? stub("another host, with values in the address") : { action: "load" };
+  if (mainPage) return own || sentThere ? { action: "load" } : stub("the page goes on to another site");
+  if (LOADED_FROM_ANYWHERE.has(type)) return { action: "load" };
+  // with a query it may be a pixel, and a subdomain may be a vendor's under the site's name
+  if (type === "image" && u.host === pageHost && !u.search) return { action: "load" };
+  return stub(type === "image" ? (u.search ? "an image with values in the address" : "an image of another host") : "not a script, style, font or picture of the page");
+}
+
+// All of a request's headers that go out. The referrer is made here: a page can write anything into its own.
+export function headersFor(asked, address, page) {
+  const kept = Object.fromEntries(["accept", "accept-language", "user-agent"].filter((k) => asked[k]).map((k) => [k, asked[k]]));
+  if (!asked.referer || !page) return kept;
+  const from = new URL(page);
+  return { ...kept, referer: from.origin === address.origin ? from.origin + from.pathname + from.search : `${from.origin}/` };
 }
 
 // The address of the preview, always https as it holds the code: that of the page, for a renamed data layer, with the environment's code as in the snippet Google gives for it.

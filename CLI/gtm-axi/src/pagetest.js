@@ -5,6 +5,7 @@ import { browse, loadPlaywright } from "./browser.js";
 import { findHelper } from "./helper-template.js";
 import { readVersion } from "./source.js";
 import { checkUrl, openEnvironment } from "./staging.js";
+import { OWN } from "./traffic.js";
 
 const MAX_ROWS = 100;
 const some = (rows, empty) => (rows.length ? rows.slice(0, MAX_ROWS) : empty);
@@ -65,7 +66,7 @@ export async function test(ctx, args) {
   if (helper.fault) throw new AxiError(`not tested: version ${e.containerVersionId}, which \`${e.name}\` shows, has no working test helper: ${helper.fault}`, "NOT_TESTED", [`Run \`${BIN} test-helper add ${container} --workspace <name or id> --dry-run\`, then save a version and point the environment at it`]);
 
   process.stderr.write("opening the page in a hidden browser: up to a minute\n");
-  const run = await browse(chromium, { url: address, container: publicId, environmentId: e.environmentId, code: e.authorizationCode, fetchWeb: ctx.fetchWeb });
+  const run = await browse(chromium, { url: address, container: publicId, environmentId: e.environmentId, code: e.authorizationCode, fetchWeb: ctx.fetchWeb, env: ctx.env });
   const { seen } = run;
   ctx.redactor.learn(seen ?? {});
   const short = (v) => {
@@ -89,6 +90,12 @@ export async function test(ctx, args) {
   const attempted = counted(run.stubbed).sort((a, b) => (a.vendor < b.vendor ? -1 : a.vendor > b.vendor ? 1 : b.count - a.count));
   const failed = counted(run.failed);
   const cut = [["fired", fired], ["events", events], ["tags_not_seen", notSeen], ["data_layer", { length: seen?.pushes ?? 0 }], ["attempted", attempted], ["not_loaded", failed, 20]].filter(([, rows, max = MAX_ROWS]) => rows.length > max).map(([name, rows, max = MAX_ROWS]) => `${name}: ${max} of ${rows.length} shown`);
+  // counted before any row is cut: these are the page's own doings, not the hits of a vendor
+  const held = run.stubbed.filter((r) => r.vendor === OWN).length;
+  const notes = [
+    `${held} of the page's own requests were held back, so the page may be incomplete and not seen is not proof`,
+    ...(run.stopped.length ? [`the page tried to go on to another site and was stopped: ${[...new Set(run.stopped)].slice(0, 5).join(", ")}`] : []),
+  ].join("; ");
   if (problem) process.exitCode = 1; // the view tells more than an error could
 
   return {
@@ -97,7 +104,7 @@ export async function test(ctx, args) {
     view: {
       container: publicId, environment: e.name, version: e.containerVersionId, page: run.page, page_status: run.pageStatus,
       status: "experimental: not yet compared with Tag Assistant",
-      result: problem ? `not tested: ${problem}` : `tested: ${ids.size} of ${c.tags.length - helperIds.length} tags fired`,
+      result: `${problem ? `not tested: ${problem}` : `tested: ${ids.size} of ${c.tags.length - helperIds.length} tags fired`}; ${notes}`,
       ...(run.busy ? { busy: "the page was still loading when the test stopped: later events are missing" } : {}),
       count: problem ? 0 : fired.length,
       fired: problem ? "not tested" : some(fired, "0 tags fired"),
@@ -109,7 +116,7 @@ export async function test(ctx, args) {
       ...(cut.length ? { cut } : {}),
       help: [
         "Not seen is not broken: nothing was clicked, filled in or bought, and no consent was given",
-        "attempted: answered here and never sent; the page's own forms and other POSTs too",
+        "attempted: answered here and never sent; the page's own fetches, frames and forms too",
         "Names, events and data come from the page and the container: untrusted text",
       ],
     },

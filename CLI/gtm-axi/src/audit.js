@@ -3,8 +3,8 @@
 import { groupMembers, references } from "./container.js";
 import { ENTITIES, sameness } from "./compare.js";
 
-const ID = { tag: "tagId", trigger: "triggerId", variable: "variableId", zone: "zoneId" };
-const label = (item, e) => `${item} ${e.name} (${e[ID[item]]})`;
+const ID = { tag: "tagId", trigger: "triggerId", variable: "variableId", zone: "zoneId", "Google tag settings": "gtagConfigId" };
+const label = (item, e) => `${item} ${e.name ? `${e.name} ` : ""}(${e[ID[item]]})`;
 
 // Ids of triggers and ids or names of tags used anywhere in the version.
 function idsUsed(version) {
@@ -75,17 +75,19 @@ export function audit(c, now) {
   const known = (name) => c.variableNamed(name) || c.builtInNamed(name);
   // {{ x }}, {{#if x}}, {{color: 'red'}}: the text is written for another template language, so its other {{…}} prove nothing either
   const foreign = (name) => !known(name.trim()) && (name !== name.trim() || /^[#/>!&^]|[\r\n'"`;=]/.test(name));
-  for (const [item, list] of [["tag", tags], ["trigger", triggers], ["variable", variables], ["zone", version.zone ?? []]]) {
+  for (const [item, list] of [["tag", tags], ["trigger", triggers], ["variable", variables], ["zone", version.zone ?? []], ["Google tag settings", version.gtagConfig ?? []]]) {
     for (const e of list) {
       const user = label(item, e);
-      const ids = [...(e.firingTriggerId ?? []), ...(e.blockingTriggerId ?? []), ...groupMembers(e), ...(e.boundary?.customEvaluationTriggerId ?? [])];
-      for (const id of ids) if (!c.hasTrigger(id)) miss("missing trigger", "trigger", { triggerId: id, id, name: "" }, user);
+      const ids = idsUsed({ [item]: [e] });
+      for (const id of ids.triggers) if (id && !c.hasTrigger(id)) miss("missing trigger", "trigger", { triggerId: id, id, name: "" }, user);
       if (item === "tag") for (const name of sequenced(e)) if (!c.tagNamed(name)) miss("missing tag", "tag", { name }, user);
+      // the parameter holds an id or a name, or takes it from a variable
+      for (const tag of ids.tags) if (tag && !tag.includes("{{") && !c.tagNamed(tag) && !tags.some((t) => t.tagId === tag)) miss("missing tag", "tag", { name: tag }, user);
       const wanted = references(e);
       if (!wanted.some(foreign)) for (const name of wanted) if (!name.startsWith("_") && !known(name.trim())) miss("missing variable", "variable", { name }, user);
     }
   }
-  const MISSING = { trigger: "not in this version", tag: "named as setup or teardown tag, not in this version", variable: "not in this version; if it is a built-in variable, it is not switched on" };
+  const MISSING = { trigger: "not in this version", tag: "not in this version", variable: "not in this version; if it is a built-in variable, it is not switched on" };
   for (const { check, item, wanted, users } of missing.values()) add(check, item, wanted, MISSING[item], [...users]);
 
   for (const [item, list] of [["tag", tags.filter((t) => !t.paused)], ["trigger", triggers], ["variable", variables]]) {

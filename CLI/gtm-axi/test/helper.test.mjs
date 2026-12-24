@@ -1,10 +1,13 @@
 // The test helper in a draft, against a mocked workspace that keeps what it is sent; and which requests of a page may load.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import dns from "node:dns";
+import { createServer } from "node:http";
+import { browse } from "../src/browser.js";
 import { main } from "../src/cli.js";
 import { bodies, findHelper, HELPER, REPORT } from "../src/helper-template.js";
-import { decide, ownSite, previewAddress } from "../src/traffic.js";
-import { fetchWeb, isPrivate } from "../src/web.js";
+import { decide, headersFor, ownSite, previewAddress } from "../src/traffic.js";
+import { fetchWeb, isPrivate, privateAddress } from "../src/web.js";
 
 const PATH = "accounts/6000000001/containers/70000001";
 const WS = `${PATH}/workspaces/3`;
@@ -61,19 +64,24 @@ async function run(gtm, ...argv) {
   return { code, doc: JSON.parse(out), out, writes: writes.map((w) => `${w.method} ${w.path.replace(WS, "")}`), sent: writes };
 }
 const helper = (action, ...flags) => ["test-helper", action, PATH, "--workspace", "Checkout", ...flags];
+const printed = async (gtm, ...argv) => (await run(gtm, ...argv, "--dry-run")).doc.fingerprint;
+const ADD = helper("add", "--yes", "--fingerprint", await printed(draft(), ...helper("add")));
+const REMOVE = helper("remove", "--yes", "--fingerprint", await printed(full(), ...helper("remove")));
 const empty = (gtm) => ["customTemplate", "trigger", "tag"].every((k) => gtm[k].length === 0);
 
 test("test-helper add: a dry-run sends nothing; --yes makes template, trigger and tag, once", async () => {
   const gtm = draft();
   assert.equal((await run(gtm, ...helper("add"))).code, 2);
+  assert.equal((await run(gtm, ...helper("add", "--yes"))).code, 2);
+  assert.equal((await run(gtm, ...helper("add", "--yes", "--fingerprint", "x"))).doc.code, "CHANGED_SINCE");
   const plan = await run(gtm, ...helper("add", "--dry-run"));
   assert.deepEqual([plan.writes, plan.doc.parts.map((p) => p.item)], [[], ["template", "trigger", "tag"]]);
-  const r = await run(gtm, ...helper("add", "--yes"));
+  const r = await run(gtm, ...ADD);
   assert.equal(r.code, 0, r.out);
   assert.deepEqual(r.writes, ["POST /templates", "POST /triggers", "POST /tags"]);
   assert.deepEqual([gtm.tag[0].type, gtm.tag[0].firingTriggerId], ["cvt_70000001_50", ["51"]]);
   assert.equal(findHelper(gtm).fault, undefined);
-  assert.deepEqual((await run(gtm, ...helper("add", "--yes"))).writes, []);
+  assert.deepEqual((await run(gtm, ...ADD)).writes, []);
 });
 
 test("the template asks for three permissions, and for a visitor does nothing", () => {
@@ -97,12 +105,12 @@ test("the template asks for three permissions, and for a visitor does nothing", 
 test("test-helper add that breaks off names what it made; repeating it makes the rest", async () => {
   for (const [status, code] of [[400, "HTTP_400"], [503, "OUTCOME_UNKNOWN"]]) {
     const gtm = draft((g) => (g.answer = (method, _path, n) => method === "POST" && n === 2 && { status, body: { error: { message: "no" } } }));
-    const r = await run(gtm, ...helper("add", "--yes"));
+    const r = await run(gtm, ...ADD);
     assert.deepEqual([r.code, r.doc.code, r.writes.length], [1, code, 2]);
     assert.match(r.doc.error, /trigger: .*template 50 made/);
     assert.match(r.doc.help.join(), /Repeat the same command/);
     gtm.answer = undefined;
-    assert.deepEqual((await run(gtm, ...helper("add", "--yes"))).writes, ["POST /triggers", "POST /tags"]);
+    assert.deepEqual((await run(gtm, ...ADD)).writes, ["POST /triggers", "POST /tags"]);
     assert.equal(gtm.tag[0].type, "cvt_70000001_50");
   }
 });
@@ -114,8 +122,8 @@ test("test-helper remove takes its own parts only, tag first; after a break the 
   });
   assert.equal((await run(gtm, ...helper("remove", "--yes"))).code, 2);
   const { doc, writes } = await run(gtm, ...helper("remove", "--dry-run"));
-  assert.deepEqual([doc.fingerprint, writes], ["952-951-950", []]);
-  assert.equal((await run(gtm, ...helper("remove", "--yes", "--fingerprint", "952-951"))).doc.code, "CHANGED_SINCE");
+  assert.deepEqual([doc.fingerprint.split("-").length, writes], [3, []]);
+  assert.equal((await run(gtm, ...helper("remove", "--yes", "--fingerprint", doc.fingerprint.split("-").slice(0, 2).join("-")))).doc.code, "CHANGED_SINCE");
   gtm.answer = (method, _path, n) => method === "DELETE" && n === 2 && { status: 503, body: {} };
   const send = helper("remove", "--yes", "--fingerprint", doc.fingerprint);
   const broken = await run(gtm, ...send);
@@ -130,16 +138,16 @@ test("test-helper remove takes its own parts only, tag first; after a break the 
 
 test("what only has the helper's name is never touched, nor a helper something else uses", async () => {
   const gtm = draft((g) => place(g, "tag", { name: HELPER, type: "html" }));
-  assert.equal((await run(gtm, ...helper("add", "--yes"))).doc.code, "ALREADY_EXISTS");
-  assert.deepEqual((await run(gtm, ...helper("remove", "--yes", "--fingerprint", "950"))).writes, []);
+  assert.equal((await run(gtm, ...ADD)).doc.code, "ALREADY_EXISTS");
+  assert.deepEqual((await run(gtm, ...helper("remove", "--yes", "--fingerprint", "x"))).writes, []);
   assert.equal(gtm.tag.length, 1);
   for (const other of [{ firingTriggerId: ["51"], type: "html" }, { type: "cvt_70000001_50" }]) {
     const used = full((g) => place(g, "tag", { name: "Mine", ...other }));
-    const r = await run(used, ...helper("remove", "--yes", "--fingerprint", "952-951-950"));
+    const r = await run(used, ...REMOVE);
     assert.deepEqual([r.doc.code, r.writes], ["IN_USE", []]);
     assert.match(r.doc.help.join(), /Mine/);
   }
-  assert.equal((await run(draft((g) => (g.container.usageContext = ["server"])), ...helper("add", "--yes"))).doc.code, "UNSUPPORTED");
+  assert.equal((await run(draft((g) => (g.container.usageContext = ["server"])), ...ADD)).doc.code, "UNSUPPORTED");
 });
 
 test("status and version create warn while the helper is there, and the version's name says so", async () => {
@@ -154,17 +162,17 @@ test("status and version create warn while the helper is there, and the version'
     assert.equal(r.sent[0].body.name, there ? `Checkout [with ${HELPER}]` : "Checkout");
   }
   const gtm = full();
-  await run(gtm, ...helper("remove", "--yes", "--fingerprint", "952-951-950"));
+  await run(gtm, ...REMOVE);
   assert.ok(empty(gtm));
 });
 
-test("only GETs a page needs may load; hits and everything that sends data are stubbed", () => {
+test("only the page, scripts, styles, fonts and its own pictures may load; hits and everything that sends data are stubbed", () => {
   const verdict = (url, type = "image", method = "GET", rest = {}) => {
     const d = decide({ url, type, method, ...rest }, { pageHost: "www.example.com", container: "GTM-TEST001" });
     return d.action === "stub" ? d.vendor : d.action;
   };
   for (const [url, type] of [
-    ["https://www.example.com/a.png"], ["https://cdn.example.com/a.png"], ["https://example.com/api?x=1", "fetch"], ["https://www.example.com/frame?x=1", "document"], ["https://cdn.example.com/api", "fetch"], ["https://cdn.example.net/frame", "document"], ["https://www.example.com/matomo.js", "script"], ["https://www.example.com/collect", "fetch"], ["https://cdn.example.net/a.js?v=1", "script"], ["https://cdn.example.net/a.css?v=1", "stylesheet"],
+    ["https://www.example.com/a.png"], ["https://www.example.com/matomo.js", "script"], ["https://cdn.example.net/a.js?v=1", "script"], ["https://cdn.example.net/a.css?v=1", "stylesheet"], ["https://cdn.example.net/a.woff2", "font"],
     ["https://connect.facebook.net/en_US/fbevents.js", "script"], ["https://www.googletagmanager.com/gtag/js?id=G-1", "script"], ["https://www.googletagmanager.com/gtm.js?id=GTM-OTHER", "script"], ["https://www.clarity.ms/tag/abc", "script"],
   ]) assert.equal(verdict(url, type), "load", url);
   assert.equal(verdict("https://www.googletagmanager.com/gtm.js?id=GTM-TEST001&l=dl", "script"), "swap");
@@ -178,20 +186,74 @@ test("only GETs a page needs may load; hits and everything that sends data are s
     ["Google Ads", "https://googleads.g.doubleclick.net/pagead/viewthroughconversion/1/?fmt=3", "script"], ["Google Ads", "https://www.google.co.uk/pagead/1p-user-list/1/"], ["Google Ads", "https://www.googleadservices.com/pagead/conversion/1/?fmt=4", "script"],
     ["Google Tag Manager", "https://www.googletagmanager.com/a?id=GTM-TEST001"], ["Google Tag Manager", "https://www.googletagmanager.com/gtag/js?id=GTM-TEST001", "script"],
     ["the site itself", "https://www.example.com/api/order", "fetch", "POST"], ["the site itself", "https://www.example.com/x", "fetch", "PUT"], ["the site itself", "https://www.example.com/stream", "eventsource"],
+    ...["fetch", "xhr", "document", "media", "texttrack", "manifest", "eventsource", "websocket", "ping", "other", "something new"].flatMap((type) => [["the site itself", "https://www.example.com/x", type], ["the site itself", "https://cdn.example.com/x", type], ["not recognised", "https://cdn.example.net/x", type]]),
+    ["the site itself", "https://cdn.example.com/a.png"], ["the site itself", "https://www.example.com:8443/a.png"], ["the site itself", "https://www.example.com/a.js", "script", "POST"],
+    ["Google Tag Manager", "https://www.googletagmanager.com/gtm.js?id=GTM-TEST001", "fetch"], ["Google Analytics", "https://www.example.com/collect?v=1", "font"],
     ["not recognised", "https://hits.example.net/x", "fetch", "POST"], ["not recognised", "https://hits.example.net/i.gif?e=buy"], ["not recognised", "https://hits.example.net/i", "script", "HEAD"], ["not recognised", "https://notexample.com/x", "document", "POST"],
   ]) assert.equal(verdict(url, type, method), vendor, url);
-  assert.equal(verdict("https://other.example.net/?a=1", "document", "GET", { mainPage: true }), "load");
-  assert.equal(verdict("https://other.example.net/a.png?a=1", "image", "GET", { mainPage: true }), "load");
-  assert.equal(verdict("https://shop.example.net/order", "document", "POST", { mainPage: true }), "not recognised");
+  assert.equal(verdict("https://www.example.com/cart?a=1", "document", "GET", { mainPage: true }), "load");
+  assert.equal(verdict("https://other.example.net/?a=1", "document", "GET", { mainPage: true, sentThere: true }), "load");
+  for (const method of ["GET", "POST"]) {
+    const d = decide({ url: "https://other.example.net/?a=1", type: "document", method, mainPage: true }, { pageHost: "www.example.com", container: "GTM-TEST001" });
+    assert.deepEqual([d.action, d.vendor, d.leaves], ["stub", "not recognised", true]);
+  }
   assert.ok(!ownSite("api.example.com", "shop.example.com") && !ownSite("evilexample.com", "example.com"));
   assert.equal(previewAddress("http://www.googletagmanager.com/gtm.js?id=GTM-X&l=dl&gtm_auth=old", { environmentId: "4", code: "c" }), "https://www.googletagmanager.com/gtm.js?id=GTM-X&l=dl&gtm_auth=c&gtm_preview=env-4&gtm_cookies_win=x");
 });
 
-test("private addresses are refused by number and by name, unless they are what was typed", async () => {
+test("only a short list of headers goes out, and the referrer is that of the page", () => {
+  const asked = { accept: "*/*", "accept-language": "en", "user-agent": "UA", referer: "https://www.example.com/?made=up", origin: "https://www.example.com", authorization: "Bearer x", "x-hit": "buy", cookie: "a=b", "sec-fetch-mode": "cors" };
+  const page = "https://www.example.com/cart?a=1#top";
+  const kept = { accept: "*/*", "accept-language": "en", "user-agent": "UA" };
+  assert.deepEqual(headersFor(asked, new URL("https://www.example.com/a.js"), page), { ...kept, referer: "https://www.example.com/cart?a=1" });
+  assert.deepEqual(headersFor(asked, new URL("https://cdn.example.net/a.js"), page), { ...kept, referer: "https://www.example.com/" });
+  for (const [headers, from] of [[{ ...asked, referer: undefined }, page], [asked, undefined]]) assert.deepEqual(headersFor(headers, new URL("https://cdn.example.net/a.js"), from), kept);
+});
+
+test("private addresses are refused by number and by name", async () => {
   for (const ip of ["127.0.0.1", "10.1.2.3", "172.31.0.1", "192.168.1.1", "169.254.169.254", "0.0.0.0", "::1", "::", "fd00::1", "fe80::1", "::ffff:10.0.0.1"]) assert.ok(isPrivate(ip), ip);
   for (const ip of ["8.8.8.8", "172.32.0.1", "2606:4700::1111"]) assert.ok(!isPrivate(ip), ip);
   for (const url of ["http://127.0.0.1:1/", "http://2130706433:1/", "http://[::1]:1/", "http://[::ffff:127.0.0.1]:1/", "http://localhost:1/"]) {
-    await assert.rejects(fetchWeb(url, { typed: "localhost:2" }), { code: "PRIVATE_ADDRESS" }, url);
-    await assert.rejects(fetchWeb(url, { typed: new URL(url).host }), (err) => err.code !== "PRIVATE_ADDRESS");
+    const refused = (options) => assert.rejects(fetchWeb(url, options), { code: "PRIVATE_ADDRESS" }, url);
+    await refused({});
+    await refused({ open: await privateAddress("http://localhost:2/") }); // another port
+    await refused({ open: await privateAddress(url.replace("http:", "https:")) }); // another scheme
+    await assert.rejects(fetchWeb(url, { open: await privateAddress(url) }), (err) => err.code !== "PRIVATE_ADDRESS");
   }
+});
+
+test("the typed host is private only if it was so at the start, and only at the addresses it had then", async (t) => {
+  let now;
+  t.mock.method(dns, "lookup", (_host, options, callback) => (options.all ? callback(null, [{ address: now, family: 4 }]) : callback(null, now, 4)));
+  const server = createServer((_req, res) => res.end("inside"));
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  t.after(() => server.close());
+  const url = `http://shop.example:${server.address().port}/`;
+
+  now = "93.184.216.34";
+  const open = await privateAddress(url);
+  assert.equal(open, undefined);
+  now = "127.0.0.1"; // the name moves inside after the check
+  await assert.rejects(fetchWeb(url, { open }), { code: "PRIVATE_ADDRESS" });
+
+  const inside = await privateAddress(url);
+  now = "10.0.0.7"; // and one that was inside stays where it was
+  assert.equal((await fetchWeb(url, { open: inside })).body.toString(), "inside");
+});
+
+test("the browser starts with its sandbox and none of our variables; without a sandbox it says so", async () => {
+  const start = async (env, message = "nothing") => {
+    let options;
+    const chromium = { launch: async (o) => ((options = o), Promise.reject(new Error(message))) };
+    const err = await browse(chromium, { url: "http://127.0.0.1:1/", env }).catch((e) => e);
+    return { options, err };
+  };
+  const env = { GTM_CLIENT_SECRET: "s", GOOGLE_APPLICATION_CREDENTIALS: "/k.json", OP_SERVICE_ACCOUNT_TOKEN: "t", HOME: "/home/x", PATH: "/bin", LD_LIBRARY_PATH: "/lib/x", TMPDIR: "/tmp" };
+  const { options, err } = await start(env);
+  assert.deepEqual([options.chromiumSandbox, options.env, err.code], [true, { LD_LIBRARY_PATH: "/lib/x", TMPDIR: "/tmp" }, "NO_BROWSER"]);
+  const none = await start(env, "Chromium sandboxing failed!\n...No usable sandbox!");
+  assert.equal(none.err.code, "NO_SANDBOX");
+  assert.match(none.err.suggestions.join(), /GTM_AXI_NO_SANDBOX=1/);
+  assert.equal((await start({ ...env, GTM_AXI_NO_SANDBOX: "1" })).options.chromiumSandbox, false);
+  assert.equal((await start({ ...env, GTM_AXI_NO_SANDBOX: "0" })).options.chromiumSandbox, true);
 });

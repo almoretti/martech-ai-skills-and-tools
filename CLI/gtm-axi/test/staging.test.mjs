@@ -10,6 +10,7 @@ import { normalise } from "../src/container.js";
 import { request } from "../src/http.js";
 import { present } from "../src/output.js";
 import { createRedactor, REDACTED } from "../src/redact.js";
+import { landing, signInLink } from "./sign-in.mjs";
 
 const EXPORT = JSON.parse(readFileSync(new URL("fixtures/web-container-export.json", import.meta.url), "utf8"));
 const PATH = "accounts/6000000001/containers/70000001";
@@ -103,15 +104,19 @@ const signedIn = (t, ...scopes) => {
   return { GTM_CONFIG_DIR: dir };
 };
 
+const printed = async (argv, options) => (await dry(argv, options)).fingerprint;
 const VERSION = ["version", "create", PATH, "--workspace", "Checkout", "--name", "Test"];
-const DRAFT = "39b333b3aabee9a6"; // of the draft in tagManager()
+const DRAFT = await printed(VERSION);
 const SAVE = [...VERSION, "--yes", "--fingerprint", DRAFT];
 const CREATE = ["environment", "create", PATH, "--name", "QA 2", "--url", "https://qa.example.com/"];
+const CREATED = await printed(CREATE);
 const UPDATE = ["environment", "update", PATH, "Staging", "--description", "new"];
+const UPDATED = await printed(UPDATE);
 const POINT = ["environment", "point", PATH, "Staging", "--version", "7"];
-const CONFIRMED = ["--yes", "--fingerprint", "54", "--confirm", "Staging"];
+const POINTED = await printed(POINT);
+const CONFIRMED = ["--yes", "--fingerprint", POINTED, "--confirm", "Staging"];
 const PREVIEW = ["preview-link", PATH, "Staging", "--url", "https://staging.example.com/cart?a=1&b=two words"];
-const SENT = [[VERSION, ["--yes", "--fingerprint", DRAFT]], [CREATE, ["--yes"]], [UPDATE, ["--yes", "--fingerprint", "54"]], [POINT, CONFIRMED]];
+const SENT = [[VERSION, ["--yes", "--fingerprint", DRAFT]], [CREATE, ["--yes", "--fingerprint", CREATED]], [UPDATE, ["--yes", "--fingerprint", UPDATED]], [POINT, CONFIRMED]];
 
 test("only listed writes are sent, and none that publishes, whatever a command would ask for", async () => {
   const ctx = (write) => ({ write, env: {}, getAuthHeaders: async () => ({}), fetchImpl: async () => assert.fail("sent"), redactor: createRedactor() });
@@ -148,13 +153,14 @@ test("each write needs --yes, and environment changes the fingerprint and point 
 test("auth login --staging adds the versions scope, never the publish one; --write does not save versions", async (t) => {
   const env = { ...signedIn(t), GTM_CLIENT_ID: "i", GTM_CLIENT_SECRET: "s" };
   const link = await run(["auth", "login", "--manual", "--staging"], { env });
-  assert.deepEqual(new URL(link.out.match(/https:\/\/accounts\.google\.com[^"\s]+/)[0]).searchParams.get("scope").split(" "), [READONLY, EDIT, VERSIONS]);
+  assert.deepEqual(signInLink(link).searchParams.get("scope").split(" "), [READONLY, EDIT, VERSIONS]);
   assert.match(link.out, /auth login --staging --code/);
   let scope = `${READONLY} ${EDIT}`;
   t.mock.method(OAuth2Client.prototype, "getToken", async () => ({ tokens: { refresh_token: "r", scope } }));
-  assert.match((await run(["auth", "login", "--staging", "--code", "c"], { env })).out, /did not grant the versions scope[\s\S]*--staging/);
+  const login = async () => run(["auth", "login", "--staging", "--code", landing(await run(["auth", "login", "--manual", "--staging"], { env }))], { env });
+  assert.match((await login()).out, /did not grant the versions scope[\s\S]*--staging/);
   scope += ` ${VERSIONS}`;
-  assert.equal((await run(["auth", "login", "--staging", "--code", "c"], { env })).code, 0);
+  assert.equal((await login()).code, 0);
   assert.match((await run(["auth"], { env })).out, /access: staging/);
   assert.equal((await run(SAVE, { env })).code, 0);
 
@@ -219,16 +225,16 @@ test("version create: a reply without the new workspace, or without the version,
 test("version create: the dry-run's fingerprint is that of the whole draft, and a draft that changed since is not saved", async () => {
   const trigger = { triggerId: "91", name: "Z", type: "click", fingerprint: "191" };
   const two = (g) => g.changes.push({ changeStatus: "added", trigger });
-  const printed = async (edit) => (await dry(VERSION, { gtm: tagManager(edit) })).fingerprint;
+  const printedFor = (edit) => printed(VERSION, { gtm: tagManager(edit) });
   const plan = await dry(VERSION);
-  assert.equal(plan.fingerprint, DRAFT);
+  assert.match(plan.fingerprint, /^[0-9a-f]{16}$/);
   assert.ok(plan.help.some((h) => h.includes(`--yes --fingerprint ${DRAFT}`)));
   // neither the order of items and fields nor an unchanged item matters
   const reordered = (g) => {
     two(g);
     g.changes = [{ changeStatus: "none", tag: g.version.tag[0] }, ...g.changes.reverse().map((x) => Object.fromEntries(Object.entries(x).reverse()))];
   };
-  assert.equal(await printed(reordered), await printed(two));
+  assert.equal(await printedFor(reordered), await printedFor(two));
 
   const changed = [
     two,
@@ -236,14 +242,44 @@ test("version create: the dry-run's fingerprint is that of the whole draft, and 
     (g) => (g.changes[0].tag.fingerprint = "99"),
     (g) => (g.changes[0].changeStatus = "deleted"),
     (g) => g.changes.push({ changeStatus: "added", somethingNew: { name: "x", fingerprint: "1" } }),
+    (g) => (g.version.containerVersionId = "9"), // someone saved another version
+    (g) => (g.version.fingerprint = "99"),
+    (g) => (g.conflicts = [{ entityInWorkspace: { tag: g.changes[0].tag }, entityInBaseVersion: { tag: g.version.tag[0] } }]),
   ];
   for (const edit of changed) {
     const r = await run(SAVE, { gtm: tagManager((g) => void edit(g)) });
     assert.deepEqual([r.code, r.writes.length], [1, 0]);
-    assert.match(r.out, /`?Checkout`? changed since that dry-run: nothing was sent[\s\S]*CHANGED_SINCE/);
+    assert.match(r.out, /`?Checkout`? changed since that dry-run[\s\S]*nothing was sent[\s\S]*CHANGED_SINCE/);
   }
   const r = await run(SAVE);
-  assert.deepEqual(r.calls.slice(-2).map((c) => c.path), [`${PATH}/workspaces/3/status`, `${PATH}/workspaces/3:create_version`]);
+  assert.deepEqual(r.calls.slice(-4).map((c) => c.path), [`${PATH}/version_headers:latest`, `${PATH}/versions/7`, `${PATH}/workspaces/3/status`, `${PATH}/workspaces/3:create_version`]);
+});
+
+test("--yes with another name, version, address or environment than the dry-run was given is refused", async () => {
+  const twin = () => tagManager((g) => g.environments.push({ ...g.environments[2], environmentId: "5", name: "QA" })); // only the id differs
+  for (const [argv, fingerprint] of [
+    [VERSION.with(-1, "Other"), DRAFT],
+    [CREATE.with(-1, "https://other.example.com/"), CREATED],
+    [UPDATE.with(-1, "other"), UPDATED],
+    [["environment", "update", PATH, "QA", "--description", "new"], UPDATED],
+    [["environment", "point", PATH, "QA", "--version", "7", "--confirm", "QA"], POINTED],
+    [UPDATE, POINTED],
+  ]) {
+    const r = await run([...argv, "--yes", "--fingerprint", fingerprint], { gtm: twin() });
+    assert.deepEqual([r.code, r.writes.length], [1, 0], argv.join(" "));
+    assert.match(r.out, /CHANGED_SINCE/);
+  }
+  const seven = tagManager((g) => (g.answer = (_m, path) => path.endsWith("version_headers") && { body: { containerVersionHeader: ["7", "8"].map((containerVersionId) => ({ containerVersionId })) } }));
+  assert.match((await run([...POINT.with(-1, "8"), ...CONFIRMED], { gtm: seven })).out, /CHANGED_SINCE/);
+});
+
+test("a version or a new environment stored otherwise than asked exits 1 and names the fields", async () => {
+  const named = await run(SAVE, { gtm: tagManager((g) => (g.created.containerVersion.name = "Other")) });
+  assert.equal(named.code, 1);
+  assert.match(named.out, /version 8[\s\S]*not as asked[\s\S]*name[\s\S]*NOT_SAVED[\s\S]*new workspace is 6/);
+  const made = await run([...CREATE, "--yes", "--fingerprint", CREATED], { gtm: tagManager((g) => (g.answer = (method) => method === "POST" && { body: { ...ids, environmentId: "9", name: "QA 2", type: "user" } })) });
+  assert.equal(made.code, 1);
+  assert.match(made.out, /environment 9[\s\S]*url[\s\S]*NOT_SAVED/);
 });
 
 test("no write is repeated after a 5xx, nor a version after a quota refusal; the message says where to look", async () => {
@@ -258,27 +294,27 @@ test("no write is repeated after a 5xx, nor a version after a quota refusal; the
 });
 
 test("environment create and update send allowed fields only, and an update keeps the rest", async () => {
-  const [{ body: made }] = (await run([...CREATE, "--yes"])).writes;
+  const [{ body: made }] = (await run([...CREATE, "--yes", "--fingerprint", CREATED])).writes;
   assert.deepEqual(made, { type: "user", name: "QA 2", url: "https://qa.example.com/" });
-  assert.equal((await run(["environment", "create", PATH, "--name", "Staging", "--yes"])).code, 1);
+  assert.equal((await run(["environment", "create", PATH, "--name", "Staging", "--yes", "--fingerprint", "x"])).code, 1);
   assert.deepEqual((await dry(CREATE)).fields.map((f) => f.field).sort(), ["name", "type", "url"]);
 
   const plan = await dry(UPDATE);
-  assert.deepEqual([plan.fingerprint, plan.fields], ["54", [{ field: "description", before: "QA", after: "new" }]]);
-  const r = await run([...UPDATE, "--yes", "--fingerprint", "54"]);
+  assert.deepEqual([plan.fields], [[{ field: "description", before: "QA", after: "new" }]]);
+  const r = await run([...UPDATE, "--yes", "--fingerprint", UPDATED]);
   assert.deepEqual(r.writes, [{ method: "PUT", path: `${PATH}/environments/4`, query: { fingerprint: "54" }, body: { type: "user", name: "Staging", description: "new", url: "https://staging.example.com", enableDebug: true, containerVersionId: "5" } }]);
   assert.deepEqual(r.calls.slice(-3).map((c) => c.method), ["GET", "PUT", "GET"]);
-  assert.match((await run(["environment", "update", PATH, "4", "--description", "QA", "--yes", "--fingerprint", "54"])).out, /nothing was sent/);
+  assert.match((await run(["environment", "update", PATH, "4", "--description", "QA", "--yes", "--fingerprint", "x"])).out, /nothing was sent/);
 
   const draft = tagManager((g) => delete g.environments[2].containerVersionId);
-  const cut = await run([...UPDATE, "--yes", "--fingerprint", "54"], { gtm: draft });
+  const cut = await run([...UPDATE, "--yes", "--fingerprint", UPDATED], { gtm: draft });
   assert.deepEqual([cut.code, cut.writes.length], [1, 0]);
 });
 
 test("environment update stops when the last read lacks the version the list showed, or has another", async () => {
   for (const containerVersionId of [undefined, "7"]) {
     const gtm = tagManager((g) => (g.answer = (method, path) => method === "GET" && path.endsWith("/environments/4") && { body: { ...g.environments[2], containerVersionId } }));
-    const r = await run([...UPDATE, "--yes", "--fingerprint", "54"], { gtm });
+    const r = await run([...UPDATE, "--yes", "--fingerprint", UPDATED], { gtm });
     assert.deepEqual([r.code, r.writes.length], [1, 0]);
     assert.match(r.out, /showed version 5, and now (none|7)[\s\S]*CHANGED_SINCE/);
   }
@@ -286,9 +322,9 @@ test("environment update stops when the last read lacks the version the list sho
 
 test("environment point: old and new version, the warning, the exact name, and no workspaceId", async () => {
   const plan = await dry(POINT);
-  assert.deepEqual([plan.old_version, plan.new_version, plan.fingerprint], ["5 (Five)", "7 (Seven)", "54"]);
+  assert.deepEqual([plan.old_version, plan.new_version], ["5 (Five)", "7 (Seven)"]);
   assert.match(plan.warning, /publishing[\s\S]*every site that carries its snippet/);
-  const wrong = await run([...POINT, "--yes", "--fingerprint", "54", "--confirm", "staging"]);
+  const wrong = await run([...POINT, "--yes", "--fingerprint", POINTED, "--confirm", "staging"]);
   assert.deepEqual([wrong.code, wrong.writes.length], [2, 0]);
   const r = await run([...POINT, ...CONFIRMED]);
   assert.equal(r.writes[0].body.containerVersionId, "7");

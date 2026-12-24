@@ -25,9 +25,9 @@ const SOURCE_HELP = {
 const FULL_HELP = { "--full": "whole settings, custom HTML, custom JavaScript and template code (untrusted, and may hold secrets this tool does not recognise)" };
 const WORKSPACE_HELP = { "--workspace": "the draft: its id or exact name (required)" };
 const WRITE_HELP = {
-  "--dry-run": "show the item before and after, what to look at, and its fingerprint; changes nothing",
+  "--dry-run": "show the item before and after, what to look at, and a fingerprint of the item and the change; changes nothing",
   "--yes": "send it (required for every write)",
-  "--fingerprint": "the fingerprint the dry-run printed (required, except to create an item, a workspace or an environment): refused when the item changed since",
+  "--fingerprint": "the fingerprint the dry-run of the same command printed (required): refused when the item changed since, or the command asks for anything else",
 };
 const ITEM_HELP = {
   "--param": "key=value: set one parameter; may be repeated",
@@ -79,13 +79,13 @@ const HELP = {
     description: "Save a draft as a version, to test it with an environment. Nothing goes live, but the Latest environment shows it at once. Google deletes the workspace and makes a new one. Publishing is left to a person in Tag Manager",
     usage: `${BIN} version create <container> --workspace <name or id> --name <name> --dry-run | --yes --fingerprint <value>`,
     container: CONTAINER_HELP,
-    flags: { ...WORKSPACE_HELP, "--name": "the version's name (required)", "--dry-run": "show the whole draft, what to look at in it and its conflicts, and the draft's fingerprint; changes nothing", "--yes": "send it (required); needs `auth login --staging`", "--fingerprint": "the fingerprint the dry-run printed (required): refused when anything in the draft changed since", ...FULL_HELP, ...JSON_HELP },
+    flags: { ...WORKSPACE_HELP, "--name": "the version's name (required)", "--dry-run": "show the whole draft, what to look at in it and its conflicts, and the draft's fingerprint; changes nothing", "--yes": "send it (required); needs `auth login --staging`", "--fingerprint": "the fingerprint the dry-run printed (required): refused when anything in the draft, its conflicts, the newest saved version or --name changed since", ...FULL_HELP, ...JSON_HELP },
     examples: [`${BIN} version create GTM-XXXX --workspace "Checkout" --name "Checkout events" --dry-run`],
   },
   environments: { description: "Environments of a container with the version each shows", container: CONTAINER_HELP, flags: JSON_HELP, examples: [`${BIN} environments GTM-XXXX`] },
   environment: {
     description: "Show, create or update an environment, or point one at a saved version. Pointing is publishing to that environment: every site that carries its snippet gets the version at once, visitors included. Only environments of type user: Live and Latest, and deleting one, are left to Tag Manager",
-    usage: `${BIN} environment show <container> <name or id>  |  ${BIN} environment create <container> --name <name> [--description <text>] [--url <page>] --dry-run | --yes  |  ${BIN} environment update <container> <name or id> [--name …] [--description …] [--url …] --dry-run | --yes --fingerprint <value>  |  ${BIN} environment point <container> <name or id> --version <number> --dry-run | --yes --fingerprint <value> --confirm <name>`,
+    usage: `${BIN} environment show <container> <name or id>  |  ${BIN} environment create <container> --name <name> [--description <text>] [--url <page>] --dry-run | --yes --fingerprint <value>  |  ${BIN} environment update <container> <name or id> [--name …] [--description …] [--url …] --dry-run | --yes --fingerprint <value>  |  ${BIN} environment point <container> <name or id> --version <number> --dry-run | --yes --fingerprint <value> --confirm <name>`,
     container: CONTAINER_HELP,
     flags: { "--name": "create, update: the name", "--description": "create, update: a description", "--url": "create, update: the page a preview opens by default", "--version": "point: the saved version to show", "--confirm": "point: the environment's exact name (required with --yes)", ...WRITE_HELP, "--json": "JSON instead of TOON" },
     examples: [`${BIN} environment point GTM-XXXX "Staging" --version 12 --dry-run`],
@@ -99,13 +99,13 @@ const HELP = {
   },
   "test-helper": {
     description: "Put the helper `gtm-axi test` needs into a draft, or take it out: a custom template, a trigger on every event and one tag. The tag tells the test's browser which tags fired; for visitors it does nothing. Experimental",
-    usage: `${BIN} test-helper add <container> --workspace <name or id> --dry-run | --yes  |  ${BIN} test-helper remove <container> --workspace <name or id> --dry-run | --yes --fingerprint <value>`,
+    usage: `${BIN} test-helper add <container> --workspace <name or id> --dry-run | --yes --fingerprint <value>  |  ${BIN} test-helper remove <container> --workspace <name or id> --dry-run | --yes --fingerprint <value>`,
     container: CONTAINER_HELP,
-    flags: { ...WORKSPACE_HELP, "--dry-run": "show what would be made or deleted; changes nothing", "--yes": "send it (required)", "--fingerprint": "remove: the fingerprint the dry-run printed (required); it stays good for the parts that are left when something broke off", "--full": "add: the template's code in the dry-run", "--json": "JSON instead of TOON" },
+    flags: { ...WORKSPACE_HELP, "--dry-run": "show what would be made or deleted; changes nothing", "--yes": "send it (required)", "--fingerprint": "the fingerprint the dry-run printed (required); it stays good for the parts that are left when something broke off", "--full": "add: the template's code in the dry-run", "--json": "JSON instead of TOON" },
     examples: [`${BIN} test-helper add GTM-XXXX --workspace "Checkout" --dry-run`],
   },
   test: {
-    description: "Open a page in a hidden browser with the version an environment shows, and list which tags fired on which event, the data layer, the consent state and the requests vendors would have got. Known tracking, every POST and most addresses with values in them are answered by a stub, and no option changes that; a hit that looks like an ordinary file can still get out, see the README. Nothing is clicked, filled in or bought. Exits 1 with `not tested` when the page did not load exactly one copy of the container or the helper did not report. Needs the test helper in that version, and Playwright. Experimental",
+    description: "Open a page in a hidden browser with the version an environment shows, and list which tags fired on which event, the data layer, the consent state and the requests vendors would have got. Only the page, scripts, styles, fonts and the page's own pictures load; all else, the page's own fetches and frames too, is answered by a stub, and no option changes that. So the page may be incomplete, and not seen is not proof. A hit disguised as a script, style or font can still get out. Nothing is clicked, filled in or bought. Exits 1 with `not tested` when the page did not load exactly one copy of the container or the helper did not report. Needs the test helper in that version, and Playwright. Experimental",
     usage: `${BIN} test <container> <url> --environment <name or id>`,
     container: CONTAINER_HELP,
     flags: { "--environment": "the environment whose version is tested (required)", ...JSON_HELP },
@@ -115,13 +115,13 @@ const HELP = {
   variable: itemHelp("variable", `"DLV - value" --workspace "Checkout" --param name=ecommerce.value`),
   builtins: {
     description: "Built-in variables enabled in a draft, or enable more",
-    usage: `${BIN} builtins <container> --workspace <name or id>  |  ${BIN} builtins enable <container> <type>… --workspace <name or id> --dry-run | --yes`,
+    usage: `${BIN} builtins <container> --workspace <name or id>  |  ${BIN} builtins enable <container> <type>… --workspace <name or id> --dry-run | --yes --fingerprint <value>`,
     container: CONTAINER_HELP,
-    flags: { ...WORKSPACE_HELP, "--dry-run": WRITE_HELP["--dry-run"], "--yes": WRITE_HELP["--yes"], ...JSON_HELP },
+    flags: { ...WORKSPACE_HELP, "--dry-run": WRITE_HELP["--dry-run"], "--yes": WRITE_HELP["--yes"], "--fingerprint": WRITE_HELP["--fingerprint"], ...JSON_HELP },
     examples: [`${BIN} builtins enable GTM-XXXX clickText clickUrl --workspace "Checkout" --dry-run`],
   },
   auth: {
-    description: "Browser OAuth with a Desktop-app client (or GTM_CLIENT_ID/GTM_CLIENT_SECRET). The sign-in is read-only unless --write, which also lets it edit drafts and environments, or --staging, which lets it save versions as well. Neither can publish to Live. No browser here: --manual prints a link to open anywhere, then --code takes the URL you land on; repeat the two client flags with it unless the variables are set",
+    description: "Browser OAuth with a Desktop-app client (or GTM_CLIENT_ID/GTM_CLIENT_SECRET). The sign-in is read-only unless --write, which also lets it edit drafts and environments, or --staging, which lets it save versions as well. Neither can publish to Live. No browser here: --manual prints a link to open anywhere, then --code takes the whole URL you land on, once, on the same machine and within 15 minutes; repeat the two client flags with it unless the variables are set",
     usage: `${BIN} auth login [--client-id <id> --client-secret <secret>] [--write | --staging] [--manual | --code <url>]  |  ${BIN} auth status`,
     examples: [`${BIN} auth status`, `${BIN} auth login --manual`],
   },
@@ -142,12 +142,11 @@ The live version is read unless --version <number> names another. --file <export
 instead, with no sign-in and no request. --json prints JSON instead of TOON.
 Secrets are hidden in all output, except the code in the link \`preview-link\` prints. Custom HTML and template code are left out unless --full.
 Drafts, versions and environments can be changed, never Live. Look with --dry-run, then send with --yes and the
---fingerprint it printed (none to create an item, a workspace or an environment,
-nor for builtins enable or test-helper add). Needs \`${BIN} auth login --write\`, or --staging to save versions.
+--fingerprint it printed, which holds for that very change only. Needs \`${BIN} auth login --write\`, or --staging to save versions.
 \`environment point\` is publishing to that environment: every site that carries its snippet gets the version at once.
 Requests go out 4 seconds apart: Google allows 25 per 100 seconds for a Cloud project.
 auth (first match): GTM_SERVICE_ACCOUNT_KEY, GTM_OAUTH_TOKEN, ~/.config/gtm-axi/credentials.json (auth login), Application Default Credentials
-env: GTM_CONTAINER (default container), PLAYWRIGHT_DIR (folder whose node_modules has Playwright, for \`test\`), GTM_CLIENT_ID / GTM_CLIENT_SECRET (OAuth client for auth login)
+env: GTM_CONTAINER (default container), PLAYWRIGHT_DIR (folder whose node_modules has Playwright, for \`test\`), GTM_AXI_NO_SANDBOX=1 (\`test\` without the browser's sandbox, for containers and CI), GTM_CLIENT_ID / GTM_CLIENT_SECRET (OAuth client for auth login)
 `;
 
 export async function main({ argv = process.argv.slice(2), env = process.env, fetchImpl = globalThis.fetch, getAuthHeaders = googleHeaders, fetchWeb: web = fetchWeb, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, stdout } = {}) {
