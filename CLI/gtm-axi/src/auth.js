@@ -24,13 +24,21 @@ function writePrivate(file, data) {
   } catch {}
 }
 
+// A parser quotes the text it stumbles over, and that is a credential here: of a file only the code of the error is told. The
+// library quotes the whole answer of a sign-in command (external accounts) too.
+const unreadable = (err) => {
+  if (err instanceof SyntaxError) return "it is not valid JSON";
+  if (["ExecutableError", "ExecutableResponseError"].includes(err.constructor.name)) return "the sign-in command failed or gave no valid answer";
+  return err.syscall && err.code;
+};
+
 function savedConfig(env) {
   let text;
   try {
     text = readFileSync(CONFIG_PATH(env), "utf8");
   } catch (err) {
     if (err.code === "ENOENT") return {};
-    throw new AxiError(`cannot read ${CONFIG_PATH(env)}: ${err.message}`, "AUTH_ERROR");
+    throw new AxiError(`cannot read ${CONFIG_PATH(env)}: ${err.code}`, "AUTH_ERROR");
   }
   try {
     return JSON.parse(text);
@@ -90,7 +98,7 @@ export async function googleHeaders(env, access = "read") {
     const auth = new GoogleAuth(src.kind === "service-account" ? { keyFile: src.file, scopes } : { scopes });
     return Object.fromEntries(await (await auth.getClient()).getRequestHeaders());
   } catch (err) {
-    throw new AxiError(`no usable Google credentials (${src.kind}${src.file ? `: ${src.file}` : ""}): ${err.message}`, "AUTH_ERROR", [
+    throw new AxiError(`no usable Google credentials (${src.kind}${src.file ? `: ${src.file}` : ""}): ${unreadable(err) || err.message}`, "AUTH_ERROR", [
       `Run \`${BIN} auth login --client-id <id> --client-secret <secret>\``,
       "or set GTM_SERVICE_ACCOUNT_KEY=<service-account.json> (give its email Read access to the container)",
     ]);

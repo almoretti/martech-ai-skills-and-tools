@@ -3,9 +3,9 @@ import { AxiError } from "axi-sdk-js";
 import { BIN, noMore, parseArgs, takeContainer, usage } from "./args.js";
 import { usersOf } from "./audit.js";
 import { fieldChanges } from "./compare.js";
-import { checkConfirmed, checkFingerprint, checkStored, DRY_RUN, dryRunHelp, fingerprintOf, WRITE_FLAGS } from "./confirm.js";
+import { checkConfirmed, checkFingerprint, checkStored, DRY_RUN, dryRunHelp, fingerprintOf, storedOtherwise, WRITE_FLAGS } from "./confirm.js";
 import { indexContainer } from "./container.js";
-import { bodies, findHelper, HELPER, isOurs } from "./helper-template.js";
+import { bodies, essence, findHelper, HELPER, isOurs } from "./helper-template.js";
 import { request } from "./http.js";
 import { FULL_WARNING } from "./output.js";
 import { needWorkspace, openWorkspace } from "./workspace.js";
@@ -14,6 +14,8 @@ import { readAll } from "./write.js";
 // In the order they are made: the tag needs the other two. They go in the opposite order.
 const PARTS = [["customTemplate", "template", "templates", "templateId"], ["trigger", "trigger", "triggers", "triggerId"], ["tag", "tag", "tags", "tagId"]];
 const FOR_VISITORS = "nothing: the tag calls a function that only the browser of `gtm-axi test` has";
+
+const settings = (key, e) => (key === "customTemplate" ? essence(e) : e); // what is compared of a part
 
 // Runs the steps one by one; when one fails, the error says what was done before it.
 async function each(steps, repeat) {
@@ -41,12 +43,22 @@ async function add(ctx, container, flags, draft, version) {
   if (found.tags.length && found.fault) throw new AxiError(`the test helper is in this draft but cannot work: ${found.fault}`, "ALREADY_EXISTS", [redo]);
   if (!missing.length) return { result: "it is there already: nothing was sent" };
 
-  const fingerprint = fingerprintOf("test-helper add", draft.path); // the same while parts are missing, so that the same command can finish
-  checkFingerprint(flags, draft.workspace.name, fingerprint);
   const ids = { containerId: draft.workspace.containerId, templateId: found.templates[0]?.templateId, triggerId: found.triggers[0]?.triggerId };
+  const unknown = { templateId: "<id of the new template>", triggerId: "<id of the new trigger>" };
+  // One for each part: which it is when it is there already, else what would be sent. A part approved as new that is there now,
+  // as when the first try broke off, passes when it is what was approved, so that the same command can finish.
+  const known = flags.fingerprint?.split("-") ?? [];
+  const fingerprint = PARTS.map(([key, , list, idKey], i) => {
+    const [e] = found[list];
+    const body = bodies[key]({ ...ids, ...unknown });
+    const asNew = fingerprintOf("test-helper add", `${draft.path}/${list}`, undefined, body);
+    if (!e || (known[i] === asNew && !storedOtherwise(settings(key, body), settings(key, e)).length)) return asNew;
+    return fingerprintOf("test-helper add", `${draft.path}/${list}/${e[idKey]}`, e);
+  }).join("-");
+  checkFingerprint(flags, draft.workspace.name, fingerprint);
   if (flags["dry-run"]) {
     const nowhere = indexContainer({});
-    const planned = { ...ids, templateId: ids.templateId ?? "<id of the new template>", triggerId: ids.triggerId ?? "<id of the new trigger>" };
+    const planned = { ...ids, templateId: ids.templateId ?? unknown.templateId, triggerId: ids.triggerId ?? unknown.triggerId };
     return { result: DRY_RUN, fingerprint, for_visitors: FOR_VISITORS, parts: missing.map(([key, item]) => ({ would: "create", item, name: HELPER, fields: fieldChanges(nowhere, nowhere, undefined, bodies[key](planned)) })), help: [...dryRunHelp(ctx, fingerprint), ...(flags.full ? [] : ["Add --full for the template's code"])] };
   }
   const steps = missing.map(([key, item, list, idKey]) => ({
@@ -57,7 +69,7 @@ async function add(ctx, container, flags, draft, version) {
       if (!made[idKey]) throw new AxiError("Tag Manager did not confirm it: it may or may not have been made", "OUTCOME_UNKNOWN");
       ids[idKey] = made[idKey];
       if (!isOurs(made)) throw new AxiError(`Tag Manager made ${item} ${made[idKey]}, but not as asked: its name or the mark in its ${key === "customTemplate" ? "templateData" : "notes"} differs`, "NOT_SAVED", [redo]);
-      if (key !== "customTemplate") checkStored(`${item} ${made[idKey]}`, body, made, { added: true, help: [redo] }); // Google writes a template's text anew
+      checkStored(`${item} ${made[idKey]}`, settings(key, body), settings(key, made), { added: true, help: [redo] });
       return { id: made[idKey], result: "made" };
     },
   }));

@@ -1,5 +1,6 @@
 // The three parts of the test helper, and how to recognise them: a custom template, a trigger that fires on every event
 // and one tag. The tag reports what fired to one function that only the browser of `gtm-axi test` has.
+import { canonicalText } from "./confirm.js";
 import { request, requestAll } from "./http.js";
 
 export const HELPER = "gtm-axi test helper"; // the exact name of all three
@@ -50,6 +51,17 @@ export const bodies = {
 const typeOf = (containerId, templateId) => `cvt_${containerId}_${templateId}`;
 
 export const isOurs = (e) => e.name === HELPER && [e.notes, e.templateData].some((s) => s?.includes(MARK));
+
+// What a template may do: its code and its permissions, whose order and notes for the editor mean nothing. Google writes the
+// text around them anew.
+export function essence({ templateData = "" }) {
+  const section = (name) => new RegExp(`^___${name}___$([\\s\\S]*?)(?=^___\\w+___$|(?![\\s\\S]))`, "m").exec(templateData.replaceAll("\r\n", "\n"))?.[1].trim() ?? "";
+  let permissions = section("WEB_PERMISSIONS");
+  try {
+    permissions = JSON.parse(permissions).map(({ instance }) => canonicalText(instance)).sort();
+  } catch {} // no list: its text differs from any
+  return { code: section("SANDBOXED_JS_FOR_WEB_TEMPLATE"), permissions };
+}
 
 // The parts in a version or draft, and what is wrong with them when the tag cannot do its work.
 export function findHelper(version) {

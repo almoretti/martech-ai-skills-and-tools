@@ -41,14 +41,15 @@ const HITS = [
 
 export const OWN = "the site itself"; // in place of a vendor
 const bare = (host) => host.replace(/^www\./, "");
-// Whether a host is the page's own, one above or one below it. Two hosts side by side count as different sites: without the
-// public suffix list this errs on the side of not going there.
+// Whether a host is the page's own, with or without www, or one below it. One above it or beside it counts as another site: without
+// the public suffix list, github.io looks like the parent of alice.github.io.
 export function ownSite(host, pageHost) {
   const [a, b] = [bare(host), bare(pageHost)];
-  return a === b || a.endsWith(`.${b}`) || (a.includes(".") && b.endsWith(`.${a}`));
+  return a === b || a.endsWith(`.${b}`);
 }
 
-const CONTAINER_HOST = "www.googletagmanager.com";
+const CONTAINER_VENDOR = "Google Tag Manager";
+const CONTAINER_ADDRESS = "www.googletagmanager.com/gtm.js";
 const LOADED_FROM_ANYWHERE = new Set(["script", "stylesheet", "font"]);
 
 // `pageHost`: host and port. `mainPage`: the request that shows the page itself; `sentThere`: the server of the typed address
@@ -61,9 +62,8 @@ export function decide({ url, method, type, mainPage = false, sentThere = false 
   const stub = (reason) => ({ action: "stub", vendor: vendor ?? (own ? OWN : "not recognised"), reason, leaves: mainPage && !own });
   if (!["http:", "https:"].includes(u.protocol)) return stub("not a web address");
   if (method !== "GET") return stub(vendor ? "tracking" : own ? "sends data to the site" : "sends data to another site");
-  if (type === "script" && u.hostname === CONTAINER_HOST && u.searchParams.get("id")?.toUpperCase() === container) {
-    if (u.pathname === "/gtm.js") return { action: "swap" };
-    if (u.pathname === "/gtag/js") return { ...stub("the container outside gtm.js"), unswapped: true };
+  if (type === "script" && known?.[0] === CONTAINER_VENDOR && u.searchParams.get("id")?.toUpperCase() === container) {
+    return u.host + u.pathname === CONTAINER_ADDRESS ? { action: "swap" } : { ...stub("the container outside gtm.js"), unswapped: true };
   }
   if (vendor) return known && type === "script" && known[2].test(u.pathname) ? { action: "load" } : stub("tracking");
   if (mainPage) return own || sentThere ? { action: "load" } : stub("the page goes on to another site");

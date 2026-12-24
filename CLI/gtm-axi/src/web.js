@@ -16,8 +16,8 @@ const closedTo = (type, ranges) => {
   for (const [net, bits] of ranges.map((r) => r.split("/"))) list.addSubnet(net, Number(bits), type);
   return (ip) => list.check(ip, type);
 };
-const closed4 = closedTo("ipv4", ["0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24", "192.168.0.0/16", "198.18.0.0/15", "224.0.0.0/3"]);
-const closed6 = closedTo("ipv6", ["::/96", "::ffff:0:0/96", "64:ff9b::/96", "64:ff9b:1::/48", "2002::/16", "fc00::/7", "fe80::/10", "fec0::/10", "ff00::/8"]);
+const closed4 = closedTo("ipv4", ["0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "168.63.129.16/32", "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24", "192.168.0.0/16", "198.18.0.0/15", "224.0.0.0/3"]);
+const closed6 = closedTo("ipv6", ["::/96", "::ffff:0:0/96", "::ffff:0:0:0/96", "64:ff9b::/96", "64:ff9b:1::/48", "2002::/16", "fc00::/7", "fe80::/10", "fec0::/10", "ff00::/8"]);
 export const isPrivate = (ip) => (isIP(ip) === 6 ? closed6(ip) : closed4(ip));
 
 const problem = (code, message) => Object.assign(new Error(message), { code });

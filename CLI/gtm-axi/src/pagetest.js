@@ -24,7 +24,7 @@ function whyNot({ swaps, unswapped, seen }, reports, container) {
   if (!swaps.length) return `the page did not ask www.googletagmanager.com for ${container}: its snippet may be missing, wait for consent or a click, or load through another address`;
   if (swaps.length > 1) return `the page loaded ${container} ${swaps.length} times, so what fired cannot be told apart`;
   if (!swaps[0].ok) return `Google did not give the preview container (${swaps[0].status ? `HTTP ${swaps[0].status}` : "no answer"})`;
-  if (unswapped) return `the page also asked for ${container} by another address than gtm.js`;
+  if (unswapped) return `the page also asked for ${container} by another address than www.googletagmanager.com/gtm.js`;
   if (!seen) return "the page did not answer at the end";
   if (!reports.length) return "the preview container loaded, but the test helper did not report";
   return undefined;

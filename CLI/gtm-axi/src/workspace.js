@@ -156,10 +156,12 @@ const actions = {
     return { container, result: "workspace renamed", ...now };
   },
   async sync(ctx, container, flags) {
-    const { workspace, path, head } = await openWorkspace(ctx, container, flags.workspace);
-    const fingerprint = fingerprintOf("workspace sync", path, workspace);
+    const draft = await openWorkspace(ctx, container, flags.workspace);
+    const { workspace, path, head } = draft;
+    const { version, content } = await readState(ctx, draft); // Google takes no fingerprint here: compared as late as possible
+    const fingerprint = fingerprintOf("workspace sync", path, workspace, content);
     checkFingerprint(flags, workspace.name, fingerprint);
-    if (flags["dry-run"]) return { ...head, result: DRY_RUN, fingerprint, would: "bring the newest saved version into this draft; Google tells only afterwards what conflicts", help: dryRunHelp(ctx, fingerprint) };
+    if (flags["dry-run"]) return { ...head, result: DRY_RUN, fingerprint, would: `bring the newest saved version, ${version.containerVersionId ? `version ${version.containerVersionId}` : "none so far"}, into this draft; Google tells only afterwards what conflicts`, help: dryRunHelp(ctx, fingerprint) };
     const { syncStatus = {}, mergeConflict = [] } = await request(ctx, `${path}:sync`, {}, { method: "POST" });
     const check = `Run \`${BIN} status ${container} --workspace ${workspace.workspaceId}\``;
     if (syncStatus.syncError) throw new AxiError("Tag Manager reports an error while syncing: the draft may not be up to date", "SYNC_FAILED", [check, `Or sync it in Tag Manager: ${link(workspace)}`]);

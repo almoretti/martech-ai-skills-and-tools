@@ -30,9 +30,14 @@ export function checkFingerprint(flags, name, fingerprint) {
   throw new AxiError(`\`${name}\` changed since that dry-run, or this command asks for something else than the dry-run did: nothing was sent`, "CHANGED_SINCE", ["Run this very command with --dry-run, look at the change and use the new fingerprint"]);
 }
 
-// `added`: Google fills in fields a new item was not given.
+// The fields Google holds otherwise than asked. `added`: it fills in fields a new item was not given; a default that was asked
+// for by name (paused: false) counts as given. Parameters asked for always have a `from`.
+export function storedOtherwise(asked, stored, added = false) {
+  const given = (path) => typeof path?.at(-1) === "string" && (path.reduce((v, k) => v?.[k], asked) ?? undefined) !== undefined;
+  return changedFields(asked, stored).filter((d) => !added || d.from || given(d.to)).map((d) => d.field);
+}
 export function checkStored(what, asked, stored, { added = false, help = [] } = {}) {
-  const wrong = changedFields(asked, stored).filter((d) => !added || d.from).map((d) => d.field);
+  const wrong = storedOtherwise(asked, stored, added);
   if (wrong.length) throw new AxiError(`Tag Manager saved the ${what}, but not as asked. These fields differ: ${wrong.join(", ")}`, "NOT_SAVED", help);
 }
 

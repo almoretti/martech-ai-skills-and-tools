@@ -16,14 +16,10 @@ written and passes its tests against mocks. **Nothing has run against real Googl
 6. A review by an OpenAI model and a security review of the whole branch. Their findings are fixed in the commit before this file.
 
 ## Left
-1. **Re-check of those last fixes** by both reviewers (not done). They were:
-   - the `version create` fingerprint covers the newest version and conflicts; every fingerprint covers the exact change asked for
-   - a write that Google stored differently exits 1 (`NOT_SAVED`)
-   - `audit` finds missing references in `gtagConfig` and typed references
-   - the page test loads only the page, scripts, styles, fonts and own pictures without a query
-   - SSRF guard pins the typed address; browser sandbox and minimal environment; leaving for another site is stopped
-   - sign-in uses state and PKCE
-2. Open a pull request and get CI green. The browser job in `cli-tests.yml` has never run on GitHub.
+1. Done: re-check of those last fixes by an OpenAI model and an oracle. No must-fix at first; ten findings fixed, then two more from the
+   re-review of those fixes, each with a regression test. Known and left: a `GTM_SERVICE_ACCOUNT_KEY` file that is not JSON is not reported
+   as broken; third-party scripts whose address carries a query are loaded by `test`, not held back.
+2. Pull request opened; it must be green. The browser job passes on GitHub.
 3. Live check on a **spare** container with an OAuth client (Desktop app, Tag Manager API enabled) and a test page:
    sign in; `overview`; `audit`; `diff`; edit a tag in a draft; `status`; `version create`; `environment point`; `preview-link`;
    `test-helper add`; `test`, compared with Tag Assistant; `test-helper remove`. Commands are in `CLI/gtm-axi/README.md`.

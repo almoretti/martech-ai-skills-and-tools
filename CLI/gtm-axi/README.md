@@ -106,16 +106,17 @@ gtm-axi status GTM-XXXX --workspace "Checkout"              # the whole draft; p
 - **Every write needs `--yes`**, and an explicit `--workspace` (exact name or id). Look first with `--dry-run`: it shows
   the item before and after and prints a **fingerprint** of the item and of the requested change, which the write must be given as
   `--fingerprint`. When the item changed since, or the command asks for anything else than the dry-run did, it is refused with `CHANGED_SINCE`;
-  creating takes one too. `--force`, `--confirm` and `--full` are not covered. Google itself checks the item on update, rename and
+  creating takes one too. `--force`, `--confirm` and `--full` are not covered. That of a delete, or of undoing an added item, also covers which items refer to it, so
+  `--force` breaks only those that were shown; that of a sync covers the newest saved version, which the dry-run names, and every changed item of the draft. Google itself checks the item on update, rename and
   revert; before a delete or a sync this tool compares it, so a change within the last seconds is not seen.
-- **`NOT_SAVED`**, exit 1: Google stored something else than asked; the error lists the fields. The write was done, so look at `status`.
+- **`NOT_SAVED`**, exit 1: Google stored something else than asked; the error lists the fields. For a new item that is any field you named, defaults such as `"paused": false` too, but not what Google adds by itself. The write was done, so look at `status`.
 - **Update** merges onto the item as Google holds it, hidden secrets included. `--param key=value` sets one parameter and keeps
   its type (a new one is text); `--body` takes JSON or `@file.json` in the API's form: fields replace those of the item, `parameter` entries do so by
   key. It cannot remove a parameter. A value holding `[REDACTED by gtm-axi]` or the text shown for left-out code is refused.
 - **Delete** lists what refers to the item and needs `--force` when something does; so does reverting an item added in the draft.
 - **Renaming** a variable or tag does not change the `{{name}}` or the setup tag elsewhere that refers to it, as far as is known.
 - **No write is repeated** after a lost connection or a server error: `OUTCOME_UNKNOWN` means it may have been done, so look at
-  `status` first. Quota refusals are waited out, except for a delete.
+  `status` first. Quota refusals are waited out, except for a delete, a sync and `version create`: run the dry-run again after those.
 - `flagged` in a dry-run and in `status` names custom HTML, custom JavaScript (in `status` also new or changed template code), hosts the item did not mention before ("new script
   host"), triggers that fire on all pages and changed consent settings. Nothing flagged does not mean harmless: a trigger
   whose condition is always true, an address put together in code, or a host name without `https:` or `//` before it, is not recognised.
@@ -172,7 +173,7 @@ the start, and only that scheme, host and port at those addresses may be private
 - **The test helper** is a custom template, a trigger on every event and one tag, all called `gtm-axi test helper`. The tag asks Tag Manager
   which tags fired and tells a function that only the test's browser has; for visitors it does nothing. While it is in a draft, `status` and `version create` warn, and
   the version's name says so. Take it out before the version meant for Live. When `add` or `remove` breaks off, it names what was done; repeat it
-  to finish. `remove` deletes only parts with this name and this tool's mark in their notes, and nothing when something else uses them.
+  to finish. The fingerprint of `add` covers what it writes and the parts it finds there already; code or permissions stored otherwise are `NOT_SAVED`. `remove` deletes only parts with this name and this tool's mark in their notes, and nothing when something else uses them.
 - **Only what is listed loads, and no option changes that**: the page itself, scripts, stylesheets, fonts, and pictures of the page's own
   host without a query. Everything else is answered here with a stub, on the page's own host too: fetches, frames, media, other pictures,
   WebSockets, every POST. So are the usual tracker addresses on any host (`matomo.php`, `/b/ss/`, `/g/collect`), whatever they look like.
@@ -183,11 +184,13 @@ the start, and only that scheme, host and port at those addresses may be private
   that site the page goes on to.
 - Of the page's request headers only `accept`, `accept-language`, `user-agent` and the page's address as `referer` go out, and its cookies to its own host.
 - **A page that goes on to another site** is stopped where it is, and the result says so. Only a redirect by the server of the address you
-  gave is followed. A page with a password prompt cannot be opened.
+  gave is followed. The same site is the page's host, with or without `www.`, and the hosts below it. A parent domain is another site, as `github.io` is for
+  `alice.github.io`, and so is a host beside it. A page with a password prompt cannot be opened.
 - **The browser runs in its sandbox** and gets none of your environment but where its libraries, fonts and temporary files are. Where the
   sandbox cannot start, such as in many containers, as root, or on Ubuntu 23.10 and later without an AppArmor profile, `test` stops with `NO_SANDBOX`.
   `GTM_AXI_NO_SANDBOX=1` turns the sandbox off, for containers and CI jobs that hold nothing else.
-- **`not tested`, exit 1**, unless the page loaded exactly one copy of the container and the helper reported. A renamed or proxied `gtm.js` is not recognised.
+- **`not tested`, exit 1**, unless the page loaded exactly one copy of the container and the helper reported. Only `www.googletagmanager.com/gtm.js` is swapped for the preview: a page that asks Google for the
+  container at any other address (`googletagmanager.com` without `www.`, `/gtag/js`, `/gtag/destination`) is not tested. A renamed or proxied `gtm.js` is not recognised.
 - **Not seen is not broken**: nothing is clicked, filled in or bought, and no consent is given.
 
 ### Things to check: `audit`

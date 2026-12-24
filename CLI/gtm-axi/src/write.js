@@ -136,7 +136,14 @@ export async function writeItem(ctx, item, [verb, ...rest]) {
   ctx.redactor.learn(after ?? {}); // an error of Google's may quote it
   const list = `${draft.path}/${LISTS[item][0]}`;
   const path = current && `${list}/${current[idKey]}`;
-  const fingerprintFor = (now) => fingerprintOf(where, path ?? list, now, after);
+
+  // It goes away: deleted, or added in this draft and reverted. What refers to it is part of what is approved.
+  let users = [];
+  if (before && !after) {
+    const version = found.version ?? (await readAll(ctx, draft));
+    users = usersOf(version, item, version[item].find((e) => e[idKey] === current[idKey]) ?? current);
+  }
+  const fingerprintFor = (now) => fingerprintOf(where, path ?? list, now, after ?? users.map((u) => `${u.item} ${u.id}`).sort());
   const fingerprint = fingerprintFor(current);
 
   const view = { ...draft.head, item, id: current?.[idKey], name: (after ?? current).name };
@@ -146,12 +153,6 @@ export async function writeItem(ctx, item, [verb, ...rest]) {
   if ((verb === "update" || /pause$/.test(verb)) && !fields.paths.length) return done({ result: "it is so already: nothing to change, nothing was sent" });
   checkFingerprint(flags, (current ?? after).name, fingerprint);
 
-  // It goes away: deleted, or added in this draft and reverted.
-  let users = [];
-  if (before && !after) {
-    const version = found.version ?? (await readAll(ctx, draft));
-    users = usersOf(version, item, version[item].find((e) => e[idKey] === current[idKey]) ?? current);
-  }
   const needsForce = users.length ? [`${users.length} item(s) in this draft refer to it and would break: change them first, or add --force`] : [];
   if (flags["dry-run"]) {
     return done({

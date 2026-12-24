@@ -239,11 +239,12 @@ browserTest("a page that goes on to another site is stopped and tested where it 
 });
 
 browserTest("not tested, exit 1: no container, two of them, no preview, a silent helper, another container's report", async (t) => {
-  const { origin } = await site(t, { "/none": ["text/html", "<p>nothing"], "/two": ["text/html", PAGE.replace(SNIPPET, SNIPPET + SNIPPET.replace("&l='", "&second=1&l='"))] });
+  const { origin } = await site(t, { "/none": ["text/html", "<p>nothing"], "/twice": ["text/html", PAGE.replace(SNIPPET, `${SNIPPET}<script src="https://googletagmanager.com/gtm.js?id=GTM-TEST001"></script>`)], "/two": ["text/html", PAGE.replace(SNIPPET, SNIPPET + SNIPPET.replace("&l='", "&second=1&l='"))] });
   const refused = async () => ({ status: 403, headers: {}, body: Buffer.from("no") });
   for (const [path, web, why] of [
     ["/none", {}, /did not ask/],
     ["/two", { [GTM]: gtmJs("GTM-TEST001") }, /2 times/],
+    ["/twice", { [GTM]: gtmJs("GTM-TEST001"), "googletagmanager.com/gtm.js": "" }, /by another address/],
     ["/", { [GTM]: refused }, /HTTP 403/],
     ["/", {}, /no answer/],
     ["/", { [GTM]: gtmJs("GTM-TEST001", { helper: false }) }, /did not report/],

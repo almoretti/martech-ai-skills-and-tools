@@ -15,23 +15,24 @@ const METADATA = new Set(["accountId", "containerId", "workspaceId", "path", "fi
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const isParameter = (v) => hasContent(v) || (isObject(v) && Object.keys(v).join() === "type"); // {type: template} is an empty text
 const isCondition = (v) => isObject(v) && Array.isArray(v.parameter);
-const isReference = (v) => typeof v === "string" || (isParameter(v) && ["triggerReference", "tagReference"].includes(v.type));
+const isReference = (v) => ["string", "number"].includes(typeof v) || (isParameter(v) && ["triggerReference", "tagReference"].includes(v.type));
 const byText = (list) => [...list].sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
 const NOTHING = new Set(["", "false", "[]", "{}", '"notSet"', '""']);
 
-// Equal settings have equal canonical forms. `types` also tells the text "5" from the number 5.
+// Equal settings have equal canonical forms. `types` also tells the text "5" from the integer 5. Google returns numbers, and the
+// value of any parameter, as text; other booleans, such as `paused`, stay what they are.
 function canonical(v, types, key) {
   if (Array.isArray(v)) {
     const out = v.map((x) => canonical(x, types));
     return v.every(isReference) || v.every(isCondition) || key === "consentType" ? byText(out) : out;
   }
   if (isParameter(v)) {
-    const value = v.list ? canonical(v.list, types, key) : v.map ? byText(v.map.map((p) => [p.key, canonical(p, types)])) : (v.value ?? "");
+    const value = v.list ? canonical(v.list, types, key) : v.map ? byText(v.map.map((p) => [p.key, canonical(p, types)])) : String(v.value ?? "");
     return types ? [v.type, value] : value;
   }
-  if (isCondition(v)) return [v.type, byText(v.parameter.filter((p) => !(["negate", "ignore_case"].includes(p.key) && p.value === "false")).map((p) => [p.key, canonical(p, types)]))];
+  if (isCondition(v)) return [v.type, byText(v.parameter.filter((p) => !(["negate", "ignore_case"].includes(p.key) && String(p.value) === "false")).map((p) => [p.key, canonical(p, types)]))];
   if (isObject(v)) return byText(Object.entries(v).filter(([k]) => !METADATA.has(k)).map(([k, x]) => [k, canonical(x, types, k)]).filter(([, x]) => !NOTHING.has(JSON.stringify(x))));
-  return v;
+  return typeof v === "number" ? String(v) : v;
 }
 
 // Every setting of an entity by name, with where it is: parameters by their key, objects by their fields.

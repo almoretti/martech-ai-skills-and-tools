@@ -115,6 +115,43 @@ test("test-helper add that breaks off names what it made; repeating it makes the
   }
 });
 
+test("test-helper add is approved for the parts it reuses, and for those of its own making only as they were made", async () => {
+  const partial = (edit = () => {}) => draft((g) => (place(g, "customTemplate", bodies.customTemplate()), edit(g)));
+  const reused = await printed(partial(), ...helper("add"));
+  assert.notEqual(reused, await printed(draft(), ...helper("add")));
+  const add = (fingerprint) => helper("add", "--yes", "--fingerprint", fingerprint);
+  for (const edit of [(e) => (e.fingerprint += "0"), (e) => (e.templateId = "49")]) {
+    const r = await run(partial((g) => edit(g.customTemplate[0])), ...add(reused));
+    assert.deepEqual([r.doc.code, r.writes], ["CHANGED_SINCE", []]);
+  }
+  assert.deepEqual((await run(partial(), ...add(reused))).writes, ["POST /triggers", "POST /tags"]);
+  // approved for an empty draft: a template that came since then has to be the very one that was shown
+  const other = partial((g) => (g.customTemplate[0].templateData = g.customTemplate[0].templateData.replace("data.gtmOnSuccess", "more(); data.gtmOnSuccess")));
+  assert.deepEqual([(await run(other, ...ADD)).doc.code, other.trigger.length], ["CHANGED_SINCE", 0]);
+  // and a trigger somebody narrowed in between is not the one that was shown
+  const narrowed = partial((g) => place(g, "trigger", { ...bodies.trigger(), filter: [{ type: "contains", parameter: [{ type: "template", key: "arg0", value: "{{Page URL}}" }, { type: "template", key: "arg1", value: "/x" }] }] }));
+  assert.deepEqual([(await run(narrowed, ...ADD)).doc.code, narrowed.tag.length], ["CHANGED_SINCE", 0]);
+});
+
+test("test-helper add: a template stored with other code or permissions is NOT_SAVED; Google's formatting is not", async () => {
+  const storing = (edit) => draft((g) => (g.answer = (method, path, n) => method === "POST" && n === 1 && { body: place(g, "customTemplate", { name: HELPER, templateData: edit(bodies.customTemplate().templateData) }) }));
+  const permissions = (edit) => (text) => text.replace(/(___WEB_PERMISSIONS___\n\n)([\s\S]*?)(\n\n\n)/, (_, a, json, b) => a + edit(JSON.parse(json)) + b);
+  for (const [edit, field] of [
+    [(s) => s.replace("data.gtmOnSuccess();", "data.gtmOnSuccess(); more();"), /code/],
+    [permissions((list) => JSON.stringify([...list, { instance: { key: { publicId: "inject_script", versionId: "1" }, param: [] } }])), /permissions/],
+    [permissions((list) => JSON.stringify(list).replace('"specific"', '"any"')), /permissions/],
+    [permissions(() => "no JSON"), /permissions/],
+    [(s) => s.replace("___WEB_PERMISSIONS___", "___OTHER___"), /permissions/],
+  ]) {
+    const r = await run(storing(edit), ...ADD);
+    assert.deepEqual([r.code, r.doc.code, r.writes.length], [1, "NOT_SAVED", 1], r.out);
+    assert.match(r.doc.error, field);
+  }
+  const formatted = (s) => `___TERMS_OF_SERVICE___\n\nx\n\n\n${permissions((list) => JSON.stringify(list.toReversed().map(({ instance }) => ({ clientAnnotations: {}, instance }))))(s)}`.replaceAll("\n", "\r\n");
+  const r = await run(storing(formatted), ...ADD);
+  assert.equal(r.code, 0, r.out);
+});
+
 test("test-helper remove takes its own parts only, tag first; after a break the same command ends it", async () => {
   const gtm = full((g) => {
     place(g, "tag", { name: "GA4", type: "gaawe" });
@@ -176,6 +213,10 @@ test("only the page, scripts, styles, fonts and its own pictures may load; hits 
     ["https://connect.facebook.net/en_US/fbevents.js", "script"], ["https://www.googletagmanager.com/gtag/js?id=G-1", "script"], ["https://www.googletagmanager.com/gtm.js?id=GTM-OTHER", "script"], ["https://www.clarity.ms/tag/abc", "script"],
   ]) assert.equal(verdict(url, type), "load", url);
   assert.equal(verdict("https://www.googletagmanager.com/gtm.js?id=GTM-TEST001&l=dl", "script"), "swap");
+  for (const address of ["googletagmanager.com/gtm.js", "www.googletagmanager.com/gtag/destination", "www.googletagmanager.com/gtag/js", "www.googletagmanager.com:8443/gtm.js", "x.googletagmanager.com/any.js"]) {
+    const d = decide({ url: `https://${address}?id=gtm-test001`, type: "script", method: "GET" }, { pageHost: "www.example.com", container: "GTM-TEST001" });
+    assert.deepEqual([d.action, d.unswapped], ["stub", true], address);
+  }
   for (const [vendor, url, type = "image", method] of [
     ["Meta", "https://www.facebook.com/tr/?id=1&ev=PageView"], ["Meta", "https://www.facebook.com/tr/", "ping", "POST"], ["Meta", "https://capi.example.com/tr?id=1&ev=x"],
     ["Google Analytics", "https://region1.google-analytics.com/g/collect?v=2", "fetch", "POST"], ["Google Analytics", "https://sgtm.example.com/g/collect?v=2&tid=G-1", "fetch"],
@@ -198,6 +239,8 @@ test("only the page, scripts, styles, fonts and its own pictures may load; hits 
     assert.deepEqual([d.action, d.vendor, d.leaves], ["stub", "not recognised", true]);
   }
   assert.ok(!ownSite("api.example.com", "shop.example.com") && !ownSite("evilexample.com", "example.com"));
+  assert.ok(!ownSite("github.io", "alice.github.io") && !ownSite("www.github.io", "alice.github.io"));
+  for (const [host, page] of [["example.com", "www.example.com"], ["www.example.com", "example.com"], ["shop.example.com", "www.example.com"], ["shop.example.com", "example.com"]]) assert.ok(ownSite(host, page), `${host} from ${page}`);
   assert.equal(previewAddress("http://www.googletagmanager.com/gtm.js?id=GTM-X&l=dl&gtm_auth=old", { environmentId: "4", code: "c" }), "https://www.googletagmanager.com/gtm.js?id=GTM-X&l=dl&gtm_auth=c&gtm_preview=env-4&gtm_cookies_win=x");
 });
 
@@ -211,8 +254,8 @@ test("only a short list of headers goes out, and the referrer is that of the pag
 });
 
 test("private addresses are refused by number and by name", async () => {
-  for (const ip of ["127.0.0.1", "10.1.2.3", "172.31.0.1", "192.168.1.1", "169.254.169.254", "0.0.0.0", "::1", "::", "fd00::1", "fe80::1", "::ffff:10.0.0.1"]) assert.ok(isPrivate(ip), ip);
-  for (const ip of ["8.8.8.8", "172.32.0.1", "2606:4700::1111"]) assert.ok(!isPrivate(ip), ip);
+  for (const ip of ["127.0.0.1", "10.1.2.3", "172.31.0.1", "192.168.1.1", "169.254.169.254", "0.0.0.0", "::1", "::", "fd00::1", "fe80::1", "::ffff:10.0.0.1", "168.63.129.16", "::ffff:0:10.0.0.1", "::ffff:0:808:808"]) assert.ok(isPrivate(ip), ip);
+  for (const ip of ["8.8.8.8", "172.32.0.1", "168.63.129.15", "168.63.129.17", "2606:4700::1111"]) assert.ok(!isPrivate(ip), ip);
   for (const url of ["http://127.0.0.1:1/", "http://2130706433:1/", "http://[::1]:1/", "http://[::ffff:127.0.0.1]:1/", "http://localhost:1/"]) {
     const refused = (options) => assert.rejects(fetchWeb(url, options), { code: "PRIVATE_ADDRESS" }, url);
     await refused({});
@@ -223,11 +266,11 @@ test("private addresses are refused by number and by name", async () => {
 });
 
 test("the typed host is private only if it was so at the start, and only at the addresses it had then", async (t) => {
+  const server = createServer((_req, res) => res.end("inside"));
+  await new Promise((r) => server.listen(0, "127.0.0.1", r)); // before the mock: Node 20 looks up the address here, without options
+  t.after(() => server.close());
   let now;
   t.mock.method(dns, "lookup", (_host, options, callback) => (options.all ? callback(null, [{ address: now, family: 4 }]) : callback(null, now, 4)));
-  const server = createServer((_req, res) => res.end("inside"));
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  t.after(() => server.close());
   const url = `http://shop.example:${server.address().port}/`;
 
   now = "93.184.216.34";

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -84,4 +84,38 @@ test("in the browser: callbacks with another state or none are ignored, Google's
   assert.equal((await done).code, 0);
   assert.equal(google.asked[0].code, "c");
   assert.equal(challengeOf(google.asked[0].codeVerifier), asked.get("code_challenge"));
+});
+
+test("a credentials file that cannot be read or parsed is named without a word of what is in it", async (t) => {
+  const { dir, saved } = setUp(t);
+  const file = join(dir, "broken.json");
+  writeFileSync(file, "hushhush");
+  const before = process.env.GOOGLE_APPLICATION_CREDENTIALS;
+  t.after(() => (before === undefined ? delete process.env.GOOGLE_APPLICATION_CREDENTIALS : (process.env.GOOGLE_APPLICATION_CREDENTIALS = before)));
+  const accounts = async (env) => {
+    let out = "";
+    await main({ argv: ["accounts"], env: { GTM_CONFIG_DIR: dir, ...env }, fetchImpl: () => assert.fail("sent"), stdout: { write: (s) => (out += s) } });
+    assert.equal(process.exitCode, 1);
+    process.exitCode = 0;
+    return out;
+  };
+  process.env.GOOGLE_APPLICATION_CREDENTIALS = file;
+  for (const env of [{ GTM_OAUTH_TOKEN: file }, {}]) {
+    const out = await accounts(env);
+    assert.match(out, /not valid JSON/);
+    assert.doesNotMatch(out, /hush/);
+  }
+  // a sign-in command's saved answer: the library quotes all of it
+  const [answer, external] = [join(dir, "answer.json"), join(dir, "external.json")];
+  writeFileSync(answer, "hushhush");
+  writeFileSync(external, JSON.stringify({ type: "external_account", audience: "//iam.googleapis.com/x", subject_token_type: "urn:ietf:params:oauth:token-type:saml2", token_url: "https://sts.googleapis.com/v1/token", credential_source: { executable: { command: "none", output_file: answer } } }));
+  process.env.GOOGLE_APPLICATION_CREDENTIALS = external;
+  process.env.GOOGLE_EXTERNAL_ACCOUNT_ALLOW_EXECUTABLES = "1";
+  t.after(() => delete process.env.GOOGLE_EXTERNAL_ACCOUNT_ALLOW_EXECUTABLES);
+  const quoted = await accounts({});
+  assert.match(quoted, /sign-in command/);
+  assert.doesNotMatch(quoted, /hush/);
+  assert.match(await accounts({ GTM_OAUTH_TOKEN: join(dir, "none.json") }), /none\.json\): ENOENT"/);
+  mkdirSync(saved);
+  assert.match(await accounts({}), /credentials\.json: EISDIR"/);
 });

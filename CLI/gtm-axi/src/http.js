@@ -95,7 +95,7 @@ export async function request(ctx, path, query = {}, { method = "GET", body } = 
     const { quota, daily, disabled } = refusal(res.status, data.error);
     if (write && res.status >= 500) throw unknownOutcome(path, `Tag Manager API ${res.status}: ${data.error?.message || "server error"}`);
     // Google checks no fingerprint on these: after a wait the item or draft may be another than the one just looked at
-    const once = method === "DELETE" || path.endsWith(":create_version");
+    const once = method === "DELETE" || /:(create_version|sync)$/.test(path);
     const waits = quota ? (daily || once ? [] : QUOTA_WAITS) : [500, 502, 503, 504].includes(res.status) ? SERVER_WAITS : [];
     if (attempt < waits.length) {
       const asked = Number(res.headers?.get?.("retry-after")) || 0;

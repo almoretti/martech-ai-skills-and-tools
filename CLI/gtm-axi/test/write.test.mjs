@@ -59,8 +59,8 @@ const by = (gtm, kind, id) => gtm.draft[kind].find((e) => e[`${kind}Id`] === id)
 function reply(gtm, method, path, query, body) {
   if (path.endsWith("containers:lookup")) return { path: PATH };
   if (path === PATH) return { features: gtm.features };
-  if (path.endsWith("version_headers:latest")) return { containerVersionId: "7" };
-  if (path.includes("/versions/")) return gtm.base;
+  if (path.endsWith("version_headers:latest")) return { containerVersionId: gtm.latest ?? "7" };
+  if (path.includes("/versions/")) return { ...gtm.base, containerVersionId: path.split("/").at(-1) };
   if (path.endsWith("/workspaces")) return method === "GET" ? { workspace: gtm.workspaces } : { ...body, workspaceId: "5" };
   if (path.endsWith("/status")) return { workspaceChange: gtm.changes, mergeConflict: gtm.conflicts };
   if (path.endsWith(":sync")) return gtm.sync;
@@ -295,13 +295,76 @@ test("no write is sent twice after a lost connection or a 5xx, nor reported as d
   }
 });
 
-test("a quota refusal is waited out, but not before a delete", async () => {
+test("sync: the dry-run names the newest version; a newer one or another draft item since then refuses the approval", async () => {
+  const sync = ["workspace", "sync", ...at];
+  const plan = await dry(sync);
+  assert.match(plan.would, /version 7\b/);
+  const edited = (g) => (g.changes = [{ changeStatus: "updated", tag: by(g, "tag", "12") }]);
+  for (const moved of [(g) => (g.latest = "8"), edited]) {
+    const r = await confirmed(sync, plan.fingerprint, { gtm: tagManager(moved) });
+    assert.deepEqual([r.code, r.writes.length], [1, 0], r.out);
+    assert.match(r.out, /CHANGED_SINCE/);
+  }
+  assert.equal((await confirmed(sync, plan.fingerprint)).code, 0);
+});
+
+test("a delete or an undo is approved for the references shown, --force or not", async () => {
+  const uses = (g, tagId) => g.draft.tag.push({ tagId, name: `Uses ${tagId}`, type: "html", fingerprint: `1${tagId}`, firingTriggerId: ["95"] });
+  const draft = (...tags) => tagManager((g) => {
+    const trigger = { triggerId: "95", name: "Added", type: "click", fingerprint: "195" };
+    g.draft.trigger.push(trigger);
+    g.changes = [{ changeStatus: "added", trigger }];
+    tags.forEach((id) => uses(g, id));
+  });
+  for (const verb of ["delete", "revert"]) {
+    const argv = ["trigger", verb, PATH, "95", "--workspace", "3", "--force"];
+    const fingerprint = await printed(argv, { gtm: draft("90") });
+    const r = await confirmed(argv, fingerprint, { gtm: draft("90", "92") });
+    assert.deepEqual([r.code, r.writes.length], [1, 0], r.out);
+    assert.match(r.out, /CHANGED_SINCE/);
+    assert.equal((await confirmed(argv, fingerprint, { gtm: draft("90") })).code, 0);
+  }
+});
+
+test("numbers and booleans in --body are the texts Google returns; true is not false", async () => {
+  const stored = (edit) => tagManager((g) => (g.answer = (method) => method !== "GET" && { body: { ...by(g, "tag", "12"), ...edit(by(g, "tag", "12")) } }));
+  const parameter = (e, list) => [...e.parameter, ...list];
+  const sent = { scheduleEndMs: 1767225600000, parameter: [{ type: "integer", key: "n", value: 5 }, { type: "boolean", key: "b", value: true }] };
+  const update = (body, gtm) => send(["tag", "update", PATH, "12", "--workspace", "3", "--body", JSON.stringify(body)], { gtm });
+  const r = await update(sent, stored((e) => ({ scheduleEndMs: "1767225600000", parameter: parameter(e, [{ type: "integer", key: "n", value: "5" }, { type: "boolean", key: "b", value: "true" }]) })));
+  assert.equal(r.code, 0, r.out);
+  const other = await update(sent, stored((e) => ({ scheduleEndMs: "1767225600001", parameter: parameter(e, [{ type: "integer", key: "n", value: "6" }, { type: "boolean", key: "b", value: "false" }]) })));
+  assert.match(other.out, /parameter\.n, parameter\.b, scheduleEndMs|scheduleEndMs, parameter\.n, parameter\.b/);
+  assert.match((await update({ paused: true }, stored(() => ({ paused: false })))).out, /differ: paused[\s\S]*NOT_SAVED/);
+});
+
+test("create: a default that was asked for by name is checked, one Google adds is not", async () => {
+  const create = (body, extra) => send(["tag", "create", ...at, "--body", JSON.stringify({ name: "N", type: "img", ...body })], { gtm: tagManager((g) => (g.answer = (method) => method === "POST" && { body: { tagId: "99", name: "N", type: "img", ...extra } })) });
+  for (const [body, extra, field] of [
+    [{ paused: false }, { paused: true }, /differ: paused/],
+    [{ consentSettings: { consentStatus: "notSet" } }, { consentSettings: { consentStatus: "needed" } }, /differ: consentSettings\.consentStatus/],
+    [{ firingTriggerId: [] }, { firingTriggerId: ["2147479553"] }, /differ: firingTriggerId/],
+  ]) {
+    const r = await create(body, extra);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, field);
+    assert.match(r.out, /NOT_SAVED/);
+    assert.equal((await create(body, {})).code, 0); // the API leaves defaults out
+    assert.equal((await create({}, extra)).code, 0);
+  }
+  const added = { parameter: [T("added", "x"), T("a", "1")] };
+  assert.equal((await create({ parameter: [T("a", "1")] }, added)).code, 0);
+});
+
+test("a quota refusal is waited out, but not before a delete or a sync", async () => {
   let n = 0;
   const gtm = () => tagManager((g) => ((n = 0), (g.answer = (method) => method !== "GET" && n++ < 1 && { status: 429, body: {} })));
   assert.equal((await send(WRITES[3], { gtm: gtm() })).writes.length, 2);
-  const r = await send(WRITES[2], { gtm: gtm() });
-  assert.equal(r.writes.length, 1);
-  assert.match(r.out, /QUOTA_EXCEEDED/);
+  for (const argv of [WRITES[2], WRITES[8]]) {
+    const r = await send(argv, { gtm: gtm() });
+    assert.equal(r.writes.length, 1, argv.join(" "));
+    assert.match(r.out, /QUOTA_EXCEEDED/);
+  }
 });
 
 test("an answer that does not confirm the write is no success", async () => {
