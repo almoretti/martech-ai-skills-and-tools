@@ -16,7 +16,7 @@ import { status, workspace, workspaces } from "./workspace.js";
 import { builtins, isVerb, writeItem } from "./write.js";
 
 const CONTAINER_HELP = "GTM-XXXX or accounts/<id>/containers/<id>; may be left out when GTM_CONTAINER is set";
-const JSON_HELP = { "--json": "JSON instead of TOON: `rows` (always an array), `count`, `more`" };
+const JSON_HELP = { "--json": "JSON instead of TOON: a list is `rows` (always an array), `count`, `more`; anything else has fields of its own" };
 const SOURCE_HELP = {
   "--version": "read this version number instead of the live one",
   "--file": "read a Tag Manager export (Admin, Export Container) instead of a container: no sign-in, no request",
@@ -151,6 +151,8 @@ env: GTM_CONTAINER (default container), PLAYWRIGHT_DIR (folder whose node_module
 
 export async function main({ argv = process.argv.slice(2), env = process.env, fetchImpl = globalThis.fetch, getAuthHeaders = googleHeaders, fetchWeb: web = fetchWeb, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, stdout } = {}) {
   const ctx = { env, fetchImpl, getAuthHeaders, fetchWeb: web, sleep, now, json: wantsJson(argv), redactor: createRedactor() };
+  // the SDK quotes the first word when it is a flag or no command, before any handler could hide a secret in it
+  const words = argv.map((word, i) => (i ? word : ctx.redactor.text(word)));
   const { home, ...commandFns } = read;
   const drafts = {
     workspaces, workspace, status, builtins, version, environments, environment, "preview-link": previewLink, "test-helper": testHelper, test,
@@ -169,11 +171,11 @@ export async function main({ argv = process.argv.slice(2), env = process.env, fe
   await runAxiCli({
     description: "Google Tag Manager for agents: containers, tags, triggers, variables, versions, export files, diff and audit; edits drafts, saves versions and points environments with --yes, never publishes to Live; tests which tags fire on a page (experimental)",
     version: VERSION,
-    argv,
+    argv: words,
     stdout,
     topLevelHelp: TOP_HELP,
     home: present(ctx, () => home(ctx)),
     commands,
-    ...(ctx.json && jsonOptions(argv, commands)),
+    ...(ctx.json && jsonOptions(words, commands)),
   });
 }

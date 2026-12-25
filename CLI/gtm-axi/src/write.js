@@ -10,7 +10,7 @@ import { request, requestAll } from "./http.js";
 import { FULL_WARNING } from "./output.js";
 import { isParameter } from "./redact.js";
 import { risks } from "./risks.js";
-import { LATEST_NOTE, needWorkspace, openWorkspace, pick, readDraft } from "./workspace.js";
+import { needWorkspace, openWorkspace, pick, readDraft } from "./workspace.js";
 
 // Key in a version: [path of the list, key in its reply, the container feature it takes].
 const LISTS = {
@@ -76,6 +76,8 @@ function merge(before, body, params) {
 
 // Where an item is and which it is: Google's to say.
 const IDENTITY = ["accountId", "containerId", "workspaceId", "path", "fingerprint", "tagManagerUrl"];
+
+const REVERT_NOTE = "after is the newest saved version. Google puts back the version this draft was last synced with and does not say which that is: when others saved one since, it may put back something else. `workspace sync` first brings the draft up to the newest";
 
 // ---- tags, triggers and variables ----------------------------------------------------------------------------------
 
@@ -159,7 +161,7 @@ export async function writeItem(ctx, item, [verb, ...rest]) {
       result: DRY_RUN,
       would: verb,
       fingerprint,
-      ...(verb === "revert" ? { note: LATEST_NOTE } : {}),
+      ...(verb === "revert" ? { note: REVERT_NOTE } : {}),
       flagged: risks(to, item, before, after),
       ...(before && !after ? { referred_to_by: users.length ? users : "nothing in this draft" } : {}),
       fields,

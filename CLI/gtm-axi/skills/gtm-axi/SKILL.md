@@ -27,7 +27,7 @@ gtm-axi audit GTM-XXXX                   # things to check in a web container
 gtm-axi tags --file export.json          # an export from Tag Manager: no sign-in, no request
 ```
 
-For a script, add `--json` to any read command: `rows` (always an array), `count`, `more`; errors are JSON too.
+For a script, add `--json` to any read command: a list is `rows` (always an array), `count`, `more`, anything else has fields of its own; errors are JSON too.
 
 Not installed: from this repository `cd CLI/gtm-axi && npm install && npm link`.
 

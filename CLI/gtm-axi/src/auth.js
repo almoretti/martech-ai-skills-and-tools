@@ -154,7 +154,7 @@ async function login({ env, now }, flags) {
   const http = await import("node:http");
   const { exec } = await import("node:child_process");
   const server = http.createServer();
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
   const redirect = `http://127.0.0.1:${server.address().port}`;
   const client = new OAuth2Client(clientId, clientSecret, redirect);
   const { link: url, state, verifier } = await signInLink(client, scope);

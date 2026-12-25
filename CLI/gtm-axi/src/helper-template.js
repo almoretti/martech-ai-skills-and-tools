@@ -1,5 +1,6 @@
 // The three parts of the test helper, and how to recognise them: a custom template, a trigger that fires on every event
 // and one tag. The tag reports what fired to one function that only the browser of `gtm-axi test` has.
+import { changedFields } from "./compare.js";
 import { canonicalText } from "./confirm.js";
 import { request, requestAll } from "./http.js";
 
@@ -63,6 +64,8 @@ export function essence({ templateData = "" }) {
   return { code: section("SANDBOXED_JS_FOR_WEB_TEMPLATE"), permissions };
 }
 
+const conditions = ({ type, customEventFilter, filter }) => ({ type, customEventFilter, filter });
+
 // The parts in a version or draft, and what is wrong with them when the tag cannot do its work.
 export function findHelper(version) {
   const [templates, triggers, tags] = ["customTemplate", "trigger", "tag"].map((key) => (version[key] ?? []).filter(isOurs));
@@ -70,7 +73,8 @@ export function findHelper(version) {
   const missing = [[template, "template"], [trigger, "trigger"], [tag, "tag"]].filter(([e]) => !e).map(([, what]) => what);
   const fault = missing.length
     ? `no ${missing.join(", no ")}`
-    : tag.paused ? "its tag is paused" : !tag.type?.endsWith(`_${template.templateId}`) || !tag.firingTriggerId?.includes(trigger.triggerId) || tag.blockingTriggerId?.length ? "its tag was changed" : undefined;
+    : tag.paused ? "its tag is paused" : !tag.type?.endsWith(`_${template.templateId}`) || !tag.firingTriggerId?.includes(trigger.triggerId) || tag.blockingTriggerId?.length || tag.tagFiringOption !== "oncePerEvent" ? "its tag was changed"
+      : changedFields(conditions(bodies.trigger()), conditions(trigger)).length ? "its trigger was changed" : undefined;
   return { templates, triggers, tags, fault };
 }
 

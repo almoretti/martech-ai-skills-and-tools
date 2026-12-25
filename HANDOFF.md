@@ -19,7 +19,8 @@ written and passes its tests against mocks. **Nothing has run against real Googl
 1. Done: re-check of those last fixes by an OpenAI model and an oracle. No must-fix at first; ten findings fixed, then two more from the
    re-review of those fixes, each with a regression test. Known and left: a `GTM_SERVICE_ACCOUNT_KEY` file that is not JSON is not reported
    as broken; third-party scripts whose address carries a query are loaded by `test`, not held back.
-2. Pull request opened; it must be green. The browser job passes on GitHub.
+2. Pull request opened; it must be green. The browser job passes on GitHub. CodeRabbit's nine findings are fixed, except that a revert
+   still goes ahead when its base is unknown: the dry-run says so and names `workspace sync`.
 3. Live check on a **spare** container with an OAuth client (Desktop app, Tag Manager API enabled) and a test page:
    sign in; `overview`; `audit`; `diff`; edit a tag in a draft; `status`; `version create`; `environment point`; `preview-link`;
    `test-helper add`; `test`, compared with Tag Assistant; `test-helper remove`. Commands are in `CLI/gtm-axi/README.md`.
@@ -32,6 +33,7 @@ written and passes its tests against mocks. **Nothing has run against real Googl
 - the shape of quota errors, `workspaces/status`, trigger groups and built-in trigger ids
 - how `create_version` behaves when the draft is behind the newest version
 - an exported file uses upper-case enum values
+- `workspace sync` moves the version a revert goes back to; Google returns the helper tag's `tagFiringOption`
 
 ## Running the tests
 ```bash

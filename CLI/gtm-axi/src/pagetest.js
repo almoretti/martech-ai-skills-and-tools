@@ -3,6 +3,7 @@ import { AxiError } from "axi-sdk-js";
 import { BIN, noMore, parseArgs, takeContainer, usage } from "./args.js";
 import { browse, loadPlaywright } from "./browser.js";
 import { findHelper } from "./helper-template.js";
+import { request } from "./http.js";
 import { readVersion } from "./source.js";
 import { checkUrl, openEnvironment } from "./staging.js";
 import { OWN } from "./traffic.js";
@@ -56,7 +57,7 @@ export async function test(ctx, args) {
   if (ctx.redactor.text(address) !== address) throw usage("the address holds what looks like a password or key: leave it out");
   const { chromium } = loadPlaywright(ctx.env);
 
-  const { parent, environment: e } = await openEnvironment(ctx, container, flags.environment);
+  const { parent, path, environment: e } = await openEnvironment(ctx, container, flags.environment);
   if (!e.containerVersionId) throw new AxiError(`\`${e.name}\` shows no saved version`, "NOT_TESTED", [`Run \`${BIN} environment point ${container} ${e.environmentId} --version <number> --dry-run\``]);
   if (!e.authorizationCode) throw new AxiError(`Google gave no preview code for \`${e.name}\``, "UNSUPPORTED");
   const c = await readVersion(ctx, container, parent, e.containerVersionId);
@@ -68,6 +69,8 @@ export async function test(ctx, args) {
   process.stderr.write("opening the page in a hidden browser: up to a minute\n");
   const run = await browse(chromium, { url: address, container: publicId, environmentId: e.environmentId, code: e.authorizationCode, fetchWeb: ctx.fetchWeb, env: ctx.env });
   const { seen } = run;
+  // the preview address names the environment, not the version: names and version below hold only if it still shows the same one
+  const { containerVersionId: shown } = await request(ctx, path);
   ctx.redactor.learn(seen ?? {});
   const short = (v) => {
     const s = ctx.redactor.text(JSON.stringify(v) ?? "");
@@ -77,7 +80,7 @@ export async function test(ctx, args) {
   const helperIds = helper.tags.map((t) => t.tagId);
   const events = (seen?.events ?? []).map((x, i) => ({ n: i + 1, ...x, tags: x.tags?.filter((t) => !helperIds.includes(t.id)) })).filter((x) => !x.tags || x.container === publicId);
   const reports = events.filter((x) => x.tags);
-  const problem = whyNot(run, reports, publicId);
+  const problem = shown === e.containerVersionId ? whyNot(run, reports, publicId) : `\`${e.name}\` was pointed at ${shown ? `version ${shown}` : "no version"} during the test`;
   const nameOf = (id) => c.tags.find((t) => t.tagId === id)?.name ?? "not in this version";
   const fired = reports.flatMap((x) => x.tags.map((t) => ({ n: x.n, event: x.event, id: t.id, name: nameOf(t.id), status: t.status, ms: t.ms })));
   const ids = new Set(fired.map((f) => f.id));

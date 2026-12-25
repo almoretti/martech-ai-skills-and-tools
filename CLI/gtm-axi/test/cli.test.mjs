@@ -717,7 +717,7 @@ test("audit: missing references in Google tag settings and in typed parameters a
   });
   const { rows: all } = await audited(v([["triggerReference", "900"], ["tagReference", "901"], ["tagReference", "Gone"]]));
   assert.deepEqual(all.map((r) => [r.check, r.name || r.id, r.related]), [["missing trigger", "900"], ["missing tag", "901"], ["missing tag", "Gone"]].map((r) => [...r, ["tag HTML - feedback survey (15)", "Google tag settings (1)"]]));
-  assert.deepEqual(await found(v([["triggerReference", "20"], ["triggerReference", "2147479553"], ["triggerReference", ""], ["triggerReference", "{{Page Path}}"], ["tagReference", "12"], ["tagReference", "GA4 - purchase"], ["tagReference", ""], ["tagReference", "{{Page Path}}"], ["tagReference"]])), []);
+  assert.deepEqual(await found(v([["triggerReference", "20"], ["triggerReference", "2147479553"], ["triggerReference", ""], ["triggerReference", "{{Page Path}}"], ["tagReference", "GA4 - purchase"], ["tagReference", ""], ["tagReference", "{{Page Path}}"], ["tagReference"]])), []);
 });
 
 test("audit: what the version does not prove is left out", async () => {
@@ -750,4 +750,38 @@ test("audit refuses containers that are not for the web", async () => {
   const r = await run(["audit", PATH], { route: () => ({ ...LIVE, container: { usageContext: ["server"] } }) });
   assert.equal(r.code, 1);
   assert.match(r.out, /web containers only[\s\S]*UNSUPPORTED/);
+});
+
+test("audit: a tag reference is a name, so another tag's id is none", async () => {
+  const v = edited((x) => {
+    byId(x, "tag", "14").firingTriggerId = [];
+    byId(x, "tag", "15").parameter.push({ type: "tagReference", key: "x", value: "14" });
+  });
+  assert.deepEqual((await found(v)).filter((r) => /tag|no trigger/.test(r)), ["missing tag: 14", "no trigger: Conversion Linker"]);
+});
+
+test("diff: a note that says notSet and the strength of a reference count, the consent default does not", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "gtm-axi-"));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const transformation = (isWeakReference) => [{ transformationId: "1", name: "T", type: "tf", parameter: [{ type: "tagReference", key: "tag", value: "A", isWeakReference }] }];
+  const files = [[false, {}], [true, { notes: "notSet", consentSettings: { consentStatus: "notSet" } }]].map(([weak, fields], i) => {
+    const file = join(dir, `${i}.json`);
+    const doc = structuredClone(EXPORT);
+    Object.assign(byId(doc.containerVersion, "tag", "14"), { notes: undefined, consentSettings: undefined }, fields);
+    doc.containerVersion.transformation = transformation(weak);
+    writeFileSync(file, JSON.stringify(doc));
+    return file;
+  });
+  const changed = await rows(["diff", "--file", files[0], "--to-file", files[1]]);
+  assert.deepEqual(changed.flatMap((r) => r.fields.map((f) => f.field)).sort(), ["notes", "parameter.tag"]);
+});
+
+test("a secret given before the command or as one is not repeated in the error", async () => {
+  for (const argv of [["--client-secret=hunter2hunter2", "auth", "login"], ["GOCSPX-exampletoken123"]]) {
+    for (const json of [[], ["--json"]]) {
+      const r = await run([...argv, ...json]);
+      assert.equal(r.code, 2);
+      assert.doesNotMatch(r.out, /hunter2|exampletoken/);
+    }
+  }
 });

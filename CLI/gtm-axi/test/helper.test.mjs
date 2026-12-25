@@ -300,3 +300,18 @@ test("the browser starts with its sandbox and none of our variables; without a s
   assert.equal((await start({ ...env, GTM_AXI_NO_SANDBOX: "1" })).options.chromiumSandbox, false);
   assert.equal((await start({ ...env, GTM_AXI_NO_SANDBOX: "0" })).options.chromiumSandbox, true);
 });
+
+test("a helper that no longer reports every event is no working helper, and can be taken out", async () => {
+  const edits = [
+    (g) => (g.trigger[0].customEventFilter[0].parameter[1].value = "^purchase$"),
+    (g) => (g.trigger[0].filter = [{ type: "contains", parameter: [{ type: "template", key: "arg0", value: "{{Page Path}}" }, { type: "template", key: "arg1", value: "/a" }] }]),
+    (g) => (g.trigger[0].type = "pageview"),
+    (g) => (g.tag[0].tagFiringOption = "oncePerLoad"),
+  ];
+  for (const edit of edits) {
+    const gtm = full(edit);
+    assert.match(findHelper(gtm).fault ?? "none", /was changed/);
+    assert.equal((await run(gtm, ...helper("add", "--dry-run"))).doc.code, "ALREADY_EXISTS");
+    assert.equal((await run(gtm, ...helper("remove", "--dry-run"))).doc.parts.length, 3);
+  }
+});

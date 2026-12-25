@@ -472,6 +472,7 @@ test("revert: from the draft's changes; undoing an added item in use needs --for
   });
   const plan = await dry(["tag", "revert", PATH, "12", "--workspace", "3"], { gtm });
   assert.deepEqual(plan.fields.find((f) => f.field === "parameter.eventName"), { field: "parameter.eventName", before: "order", after: "purchase" });
+  assert.match(plan.note, /after is the newest saved version.*may put back something else/);
   const r = await send(["tag", "revert", PATH, "12", "--workspace", "3"], { gtm });
   assert.deepEqual([r.writes[0].path, r.writes[0].query], [`${WS}/tags/12:revert`, { fingerprint: "112" }]);
   const added = ["trigger", "revert", PATH, "Added", "--workspace", "3"];

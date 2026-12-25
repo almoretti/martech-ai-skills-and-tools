@@ -114,6 +114,8 @@ gtm-axi status GTM-XXXX --workspace "Checkout"              # the whole draft; p
   its type (a new one is text); `--body` takes JSON or `@file.json` in the API's form: fields replace those of the item, `parameter` entries do so by
   key. It cannot remove a parameter. A value holding `[REDACTED by gtm-axi]` or the text shown for left-out code is refused.
 - **Delete** lists what refers to the item and needs `--force` when something does; so does reverting an item added in the draft.
+- **Revert** puts back the version the draft was last synced with, which Google does not name. The dry-run shows the newest saved version instead, so
+  when others saved one since, run `workspace sync` first; else the result may differ, and the command then ends in `NOT_SAVED`.
 - **Renaming** a variable or tag does not change the `{{name}}` or the setup tag elsewhere that refers to it, as far as is known.
 - **No write is repeated** after a lost connection or a server error: `OUTCOME_UNKNOWN` means it may have been done, so look at
   `status` first. Quota refusals are waited out, except for a delete, a sync and `version create`: run the dry-run again after those.
@@ -211,9 +213,10 @@ from the file alone.
 
 ### JSON for scripts
 
-`{ "container": …, "version": …, "count": 12, "more": false, "rows": [ … ] }`: `rows` is always an array (one item for `tag`,
+Commands that list things give `{ "container": …, "version": …, "count": 12, "more": false, "rows": [ … ] }`: `rows` is always an array (one item for `tag`,
 empty when there is nothing, with the reason in `message`), `count` is its length and `more` is true when rows exist beyond
-`--limit`. Errors are `{ "error", "code", "help" }` with the same exit codes. `gsec-axi --json` has the same shape.
+`--limit`. The others (`environment show`, `auth status`, `preview-link` and every write) give an object with fields of their
+own. Errors are `{ "error", "code", "help" }` with the same exit codes. `gsec-axi --json` lists in the same shape.
 
 ## Secrets
 

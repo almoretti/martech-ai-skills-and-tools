@@ -5,6 +5,7 @@ import childProcess from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
+import { Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { OAuth2Client } from "google-auth-library";
@@ -118,4 +119,15 @@ test("a credentials file that cannot be read or parsed is named without a word o
   assert.match(await accounts({ GTM_OAUTH_TOKEN: join(dir, "none.json") }), /none\.json\): ENOENT"/);
   mkdirSync(saved);
   assert.match(await accounts({}), /credentials\.json: EISDIR"/);
+});
+
+test("in the browser: a port that cannot be opened is an error of the command", async (t) => {
+  const { login } = setUp(t);
+  t.mock.method(Server.prototype, "listen", function () {
+    setImmediate(() => this.emit("error", Object.assign(new Error("listen EMFILE"), { code: "EMFILE" })));
+    return this;
+  });
+  const r = await login(["--json"]);
+  assert.equal(r.code, 1);
+  assert.match(JSON.parse(r.out).error, /EMFILE/);
 });

@@ -90,11 +90,12 @@ async function site(t, pages = {}) {
   return s;
 }
 
-async function run(url, { web = {}, edit, json = true } = {}) {
+async function run(url, { web = {}, edit, json = true, shownAfter = "8" } = {}) {
   let out = "";
   const asked = [];
   const replies = [
     [/\/environments$/, { environment: [{ environmentId: "4", name: "Staging", type: "user", containerVersionId: "8", authorizationCode: CODE }] }],
+    [/\/environments\/4$/, { environmentId: "4", name: "Staging", type: "user", containerVersionId: shownAfter }], // read once the page is done
     [/\/versions\/8$/, version(edit)],
   ];
   const fetchImpl = async (u, { method }) => {
@@ -297,4 +298,11 @@ test("a version without a working helper is not tested, and without Playwright o
     assert.match(doc.help.join(), /npm install playwright/);
   }
   for (const url of ["example.com", "file:///etc/passwd", "https://user:abcd1234@example.com/"]) assert.equal((await run(url)).code, 2, url);
+});
+
+browserTest("an environment pointed at another version meanwhile is not tested", async (t) => {
+  const { origin } = await site(t);
+  const { code, doc } = await run(origin, { web: { [GTM]: gtmJs("GTM-TEST001") }, shownAfter: "9" });
+  assert.deepEqual([code, doc.rows], [1, []]);
+  assert.match(doc.result, /^not tested: .*version 9/);
 });

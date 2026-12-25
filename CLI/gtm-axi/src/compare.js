@@ -10,14 +10,14 @@ export const ENTITIES = [
   ["client", "client", "clientId"], ["transformation", "transformation", "transformationId"],
 ];
 // uniqueTriggerId and a gallery template's signature are computed by Google.
-const METADATA = new Set(["accountId", "containerId", "workspaceId", "path", "fingerprint", "tagManagerUrl", "uniqueTriggerId", "signature", "isWeakReference", ...ENTITIES.map(([, , id]) => id).filter((id) => id !== "type")]);
+const METADATA = new Set(["accountId", "containerId", "workspaceId", "path", "fingerprint", "tagManagerUrl", "uniqueTriggerId", "signature", ...ENTITIES.map(([, , id]) => id).filter((id) => id !== "type")]);
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const isParameter = (v) => hasContent(v) || (isObject(v) && Object.keys(v).join() === "type"); // {type: template} is an empty text
 const isCondition = (v) => isObject(v) && Array.isArray(v.parameter);
 const isReference = (v) => ["string", "number"].includes(typeof v) || (isParameter(v) && ["triggerReference", "tagReference"].includes(v.type));
 const byText = (list) => [...list].sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
-const NOTHING = new Set(["", "false", "[]", "{}", '"notSet"', '""']);
+const NOTHING = new Set(["", "false", "[]", "{}", '""']);
 
 // Equal settings have equal canonical forms. `types` also tells the text "5" from the integer 5. Google returns numbers, and the
 // value of any parameter, as text; other booleans, such as `paused`, stay what they are.
@@ -28,10 +28,11 @@ function canonical(v, types, key) {
   }
   if (isParameter(v)) {
     const value = v.list ? canonical(v.list, types, key) : v.map ? byText(v.map.map((p) => [p.key, canonical(p, types)])) : String(v.value ?? "");
-    return types ? [v.type, value] : value;
+    return types ? [v.type, value, ...(v.isWeakReference ? ["weak"] : [])] : value;
   }
   if (isCondition(v)) return [v.type, byText(v.parameter.filter((p) => !(["negate", "ignore_case"].includes(p.key) && String(p.value) === "false")).map((p) => [p.key, canonical(p, types)]))];
   if (isObject(v)) return byText(Object.entries(v).filter(([k]) => !METADATA.has(k)).map(([k, x]) => [k, canonical(x, types, k)]).filter(([, x]) => !NOTHING.has(JSON.stringify(x))));
+  if (key === "consentStatus" && v === "notSet") return ""; // the default
   return typeof v === "number" ? String(v) : v;
 }
 

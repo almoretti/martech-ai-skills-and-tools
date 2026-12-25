@@ -30,7 +30,7 @@ export function usersOf(version, item, e) {
     if (item === "variable") return references(x).some((n) => n === e.name || n.trim() === e.name);
     const used = idsUsed({ [key]: [x] });
     if (item === "trigger") return used.triggers.has(e.triggerId);
-    return used.tags.has(e.tagId) || used.tags.has(e.name) || [...(x.setupTag ?? []), ...(x.teardownTag ?? [])].some((s) => s.tagName === e.name);
+    return used.tags.has(e.name) || [...(x.setupTag ?? []), ...(x.teardownTag ?? [])].some((s) => s.tagName === e.name);
   };
   return ENTITIES.flatMap(([key, label, id]) => (version[key] ?? []).filter((x) => x !== e && uses(key, x)).map((x) => ({ item: label, id: x[id], name: x.name })));
 }
@@ -53,7 +53,7 @@ export function audit(c, now) {
   const ended = (t) => Number(t.scheduleEndMs ?? 0) > 0 && Number(t.scheduleEndMs) < now;
   const used = idsUsed(version);
   const sequenced = (t) => [...(t.setupTag ?? []), ...(t.teardownTag ?? [])].map((s) => s.tagName);
-  const runByOthers = (tag) => used.tags.has(tag.tagId) || used.tags.has(tag.name) || tags.some((t) => t !== tag && sequenced(t).includes(tag.name));
+  const runByOthers = (tag) => used.tags.has(tag.name) || tags.some((t) => t !== tag && sequenced(t).includes(tag.name));
   for (const t of tags) {
     if (t.paused) add("paused tag", "tag", t, "paused: does not fire");
     else if (ended(t)) add("schedule ended", "tag", t, `its schedule ended ${new Date(Number(t.scheduleEndMs)).toISOString()}`);
@@ -81,8 +81,8 @@ export function audit(c, now) {
       const ids = idsUsed({ [item]: [e] });
       for (const id of ids.triggers) if (id && !c.hasTrigger(id)) miss("missing trigger", "trigger", { triggerId: id, id, name: "" }, user);
       if (item === "tag") for (const name of sequenced(e)) if (!c.tagNamed(name)) miss("missing tag", "tag", { name }, user);
-      // the parameter holds an id or a name, or takes it from a variable
-      for (const tag of ids.tags) if (tag && !tag.includes("{{") && !c.tagNamed(tag) && !tags.some((t) => t.tagId === tag)) miss("missing tag", "tag", { name: tag }, user);
+      // the parameter holds a name, or takes it from a variable
+      for (const tag of ids.tags) if (tag && !tag.includes("{{") && !c.tagNamed(tag)) miss("missing tag", "tag", { name: tag }, user);
       const wanted = references(e);
       if (!wanted.some(foreign)) for (const name of wanted) if (!name.startsWith("_") && !known(name.trim())) miss("missing variable", "variable", { name }, user);
     }
