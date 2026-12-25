@@ -36,3 +36,23 @@ jobs:
           node-version: '20'
       - run: npm ci
       - run: npm test
+
+  # The one test that needs a browser; the job above skips it.
+  gtm-axi-browser:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: CLI/gtm-axi
+    env:
+      PLAYWRIGHT_DIR: /tmp/playwright
+      GTM_AXI_BROWSER: required
+      GTM_AXI_NO_SANDBOX: 1 # ubuntu-latest does not let the browser make the user namespaces its sandbox needs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - run: npm install --prefix "$PLAYWRIGHT_DIR" playwright@1.66.1
+      - run: cd "$PLAYWRIGHT_DIR" && npx playwright install --with-deps chromium
+      - run: node --test test/browser.test.mjs
